@@ -351,7 +351,7 @@ class AbstractTestMatcher(Matcher):
     def __init__(self, match_key_col):
         super().__init__(match_key_col)
 
-    def is_match(self, *args):
+    def is_match(self, match_values, data_record):
         raise NotImplementedError
 
 

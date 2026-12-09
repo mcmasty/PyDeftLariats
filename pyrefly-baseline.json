@@ -13,13 +13,6 @@
       "name": "bad-override",
       "concise_description": "Class member `DictMatchers.is_match` overrides parent class `Matcher` in an inconsistent manner",
       "severity": "error"
-    },
-    {
-      "column": 9,
-      "path": "tests/test_core.py",
-      "name": "bad-override",
-      "concise_description": "Class member `AbstractTestMatcher.is_match` overrides parent class `Matcher` in an inconsistent manner",
-      "severity": "error"
     }
   ]
 }

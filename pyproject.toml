@@ -150,4 +150,5 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 # Ratchet: raise this when coverage goes up, never lower it.
-fail_under = 99
+precision = 2
+fail_under = 99.2
