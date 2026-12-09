@@ -15,7 +15,7 @@ Types of Contributions
 Report Bugs
 ~~~~~~~~~~~
 
-Report bugs at https://github.com/mcmasty/src/issues.
+Report bugs at https://github.com/mcmasty/PyDeftLariats/issues.
 
 If you are reporting a bug, please include:
 
@@ -45,7 +45,7 @@ articles, and such.
 Submit Feedback
 ~~~~~~~~~~~~~~~
 
-The best way to send feedback is to file an issue at https://github.com/mcmasty/src/issues.
+The best way to send feedback is to file an issue at https://github.com/mcmasty/PyDeftLariats/issues.
 
 If you are proposing a feature:
 
@@ -57,16 +57,16 @@ If you are proposing a feature:
 Get Started!
 ------------
 
-Ready to contribute? Here's how to set up `src` for local development.
+Ready to contribute? Here's how to set up `PyDeftLariats` for local development.
 
-1. Fork the `src` repo on GitHub.
+1. Fork the `PyDeftLariats` repo on GitHub.
 2. Clone your fork locally::
 
-    $ git clone git@github.com:your_name_here/src.git
+    $ git clone git@github.com:your_name_here/PyDeftLariats.git
 
 3. Install your local copy with `uv <https://docs.astral.sh/uv/>`_. This creates ``.venv`` with the package and the dev tools::
 
-    $ cd src/
+    $ cd PyDeftLariats/
     $ make install
 
 4. Create a branch for local development::
@@ -103,8 +103,8 @@ Before you submit a pull request, check that it meets these guidelines:
 1. The pull request should include tests.
 2. If the pull request adds functionality, the docs should be updated. Put
    your new functionality into a function with a docstring, and add the
-   feature to the list in README.rst.
-3. The pull request should work for Python 3.11 to 3.15. The GitHub Actions
+   feature to the list in README.md.
+3. The pull request should work for Python 3.12 to 3.15. The GitHub Actions
    run on the pull request tests every supported version.
 
 Tips

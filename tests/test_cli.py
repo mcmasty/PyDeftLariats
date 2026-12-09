@@ -1,6 +1,4 @@
-#!/usr/bin/env python
-# noqa: EXE001
-"""Tests for `src` package."""
+"""Tests for the `deft` command line interface."""
 
 import unittest
 
@@ -12,15 +10,6 @@ from deftlariat.scripts import cli
 
 class TestSrc(unittest.TestCase):
     """Tests for `src` package."""
-
-    def setUp(self):
-        """Set up test fixtures, if any."""
-
-    def tearDown(self):
-        """Tear down test fixtures, if any."""
-
-    def test_000_something(self):
-        """Test something."""
 
     def test_command_line_interface(self):
         """Test the CLI."""

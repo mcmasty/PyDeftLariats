@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Workflow actions are pinned by commit SHA; Dependabot keeps the SHA and
+  # the version comment current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Python dependencies in pyproject.toml and uv.lock. An update to ruff,
+  # pyrefly or coverage can move the quality ratchet: review it by hand.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+        exclude-patterns: ["ruff", "pyrefly", "coverage"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

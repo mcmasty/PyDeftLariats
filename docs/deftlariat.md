@@ -1,15 +1,5 @@
 # deftlariat package
 
-## Subpackages
-
-```{toctree}
-:maxdepth: 4
-
-deftlariat.entrypoints
-```
-
-## Submodules
-
 ## deftlariat.core module
 
 ```{eval-rst}
@@ -19,10 +9,10 @@ deftlariat.entrypoints
    :show-inheritance:
 ```
 
-## Module contents
+## deftlariat.scripts.cli module
 
 ```{eval-rst}
-.. automodule:: deftlariat
+.. automodule:: deftlariat.scripts.cli
    :members:
    :undoc-members:
    :show-inheritance:

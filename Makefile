@@ -1,8 +1,8 @@
 .PHONY: help install check lint format typecheck pyrefly-baseline test test-all coverage \
-        clean clean-build clean-pyc clean-test docs servedocs dist release
+        clean clean-build clean-pyc clean-test docs docs-build servedocs dist release
 .DEFAULT_GOAL := help
 
-PYTHON_VERSIONS := 3.11 3.12 3.13 3.14 3.15
+PYTHON_VERSIONS := 3.12 3.13 3.14 3.15
 
 define BROWSER_PYSCRIPT
 import os, webbrowser, sys
@@ -82,16 +82,15 @@ clean-test: ## remove test and coverage artifacts
 	rm -fr .pytest_cache
 	rm -fr .ruff_cache
 
-docs: ## generate Sphinx HTML documentation, including API docs
-	rm -f docs/deftlariat.rst
-	rm -f docs/modules.rst
-	uv run sphinx-apidoc -o docs/ src
+docs-build: ## build the Sphinx HTML documentation; warnings are errors
 	uv run $(MAKE) -C docs clean
-	uv run $(MAKE) -C docs html
+	uv run $(MAKE) -C docs html SPHINXOPTS=-W
+
+docs: docs-build ## build the documentation and open it in a browser
 	$(BROWSER) docs/_build/html/index.html
 
 servedocs: docs ## compile the docs watching for changes
-	uv run watchmedo shell-command -p '*.rst' -c '$(MAKE) -C docs html' -R -D .
+	uv run watchmedo shell-command -p '*.rst;*.md' -c '$(MAKE) -C docs html' -R -D .
 
 dist: clean ## builds source and wheel package
 	uv build

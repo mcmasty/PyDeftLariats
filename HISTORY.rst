@@ -25,3 +25,13 @@ History
 ------------------
 * Added options to convert None to int value for numeric comparisons
 
+Unreleased
+----------
+* Python 3.12 is now the oldest supported version; tested through 3.15.
+* ``click`` and ``PyHamcrest`` are lower bounds (``>=8.2``, ``>=2.1``), no
+  longer pinned to one minor version.
+* The ``dev`` extra is gone; development tools are a uv dependency group.
+* Removed ``deftlariat.core.__version__`` (it was a stale ``0.0.1``); use
+  ``deftlariat.__version__``.
+* ``alabaster`` is no longer a runtime dependency.
+

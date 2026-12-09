@@ -14,9 +14,6 @@ def deft_cli():  # noqa: ANN201
     """Console script for deft lariats."""
 
 
-zip_code_list = ['']
-
-
 @deft_cli.command()
 @click.option('--data-file', help='file to work with', type=click.File('r'), default=sys.stdin)
 def example_coingecko(data_file) -> None:  # noqa: ANN001

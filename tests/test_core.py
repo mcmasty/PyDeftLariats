@@ -15,9 +15,6 @@ from deftlariat import (
 
 
 class TestAnythingMatcher(TestCase):
-    def test_dumb(self):
-        assert_that(True, equal_to(True), 'Dumb test.')
-
     def test_record_is_match(self):
         a_matcher = AnythingMatcher('full_record')
         test_data = dict()  # noqa: C408
@@ -156,9 +153,6 @@ class TestTextCompareBoundaryCases(TestCase):
 
 
 class TestStartsWith(TestCase):
-    def test_dumb(self):
-        self.assertTrue(True)
-
     def test_is_match_multiple_values(self):
         test_data_record = {'equipment': 'baseball'}
         ball_starts_with = TextComparer('equipment', MatcherType.STARTS_WITH)
@@ -206,9 +200,6 @@ class TestStartsWith(TestCase):
 
 
 class TestEqualToIgnoreCase(TestCase):
-    def test_dumb(self):
-        self.assertTrue(True)
-
     def test_is_match_multiple_values(self):
         test_data_record = {'equipment': 'basEBAll'}
         eq_ignore_case = TextComparer('equipment', MatcherType.EQUAL_TO_IGNORE_CASE)
@@ -272,9 +263,6 @@ class TestNumberComparisons(TestCase):
         self.number_lt_check = NumberComparer('my_number', MatcherType.LESS_THAN)
         self.number_lte_check = NumberComparer('my_number', MatcherType.LESS_THAN_EQUAL_TO)
         self.number_close_check = NumberComparer('my_number', MatcherType.CLOSE_TO)
-
-    def test_dumb(self):
-        self.assertTrue(True)
 
     def test_single_value(self):
         test_data_record = {'my_number': 5}

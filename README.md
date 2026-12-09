@@ -1,8 +1,24 @@
+# PyDeftLariats
 
+[![CI](https://github.com/mcmasty/PyDeftLariats/actions/workflows/CI_Build_and_test.yml/badge.svg)](https://github.com/mcmasty/PyDeftLariats/actions/workflows/CI_Build_and_test.yml)
+[![PyPI](https://img.shields.io/pypi/v/PyDeftLariats.svg)](https://pypi.org/project/PyDeftLariats/)
 
+<!-- docs-start -->
 
+Using PyHamcrest to build a collection of data filters.
 
-### **🧠 What PyDeftLariats Does**
+"Deft Lariats" is an anagram of "Data Filters". The name pays homage to
+[hamcrest](https://github.com/hamcrest/PyHamcrest), itself an anagram of
+"matchers", since this project wraps the hamcrest matchers to use as data
+filters.
+
+```console
+$ pip install PyDeftLariats
+```
+
+Requires Python 3.12 or later. Free software: GNU General Public License v3.
+
+## 🧠 What PyDeftLariats Does
 
 - **Abstracts PyHamcrest matchers into field-based matchers**, allowing structured matching against dictionary-style data records (e.g., rows in a dataset or events in a stream).
 - **Provides reusable, composable matchers** for specific field keys and types: text, numbers, existence, dictionaries, etc.
@@ -11,7 +27,7 @@
 
 
 
-### Example Usage
+## Example Usage
 
 Extract specific records from the Coingecko API using PyDeftLariats.
 
@@ -79,9 +95,8 @@ Comparers:
 
 ---
 
-# Random Stuff  
 
-### Additional Documentation
+## Additional Documentation
 
 I am playing with MyST for documentation
 

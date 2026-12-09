@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "PyDeftLariats"
 dynamic = ["version"]
 description = "Using PyHamcrest to build a collection of data filters."
-readme = "README.rst"
+readme = "README.md"
 license = { text = "GNU General Public License v3" }
 authors = [
     { name = "Tyler McMaster", email = "spamlover177-github@yahoo.com" }
@@ -18,16 +18,15 @@ classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "click~=8.2.1",
-    "PyHamcrest~=2.1.0",
+    "click>=8.2",
+    "PyHamcrest>=2.1",
 ]
 
 [project.scripts]
@@ -35,6 +34,9 @@ deft = "deftlariat.scripts.cli:deft_cli"
 
 [project.urls]
 Homepage = "https://github.com/mcmasty/PyDeftLariats"
+Documentation = "https://pydeftlariats.readthedocs.io/"
+Issues = "https://github.com/mcmasty/PyDeftLariats/issues"
+Changelog = "https://github.com/mcmasty/PyDeftLariats/blob/master/HISTORY.rst"
 
 [tool.hatch.version]
 # Single source of truth for the version; bump-my-version edits this file.
@@ -43,21 +45,34 @@ path = "src/deftlariat/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/deftlariat"]
 
+[tool.hatch.build.targets.sdist]
+# Source, tests and the documents a user of the sdist needs; not CI config,
+# the lock file or the docs build.
+include = [
+    "/src/deftlariat",
+    "/tests",
+    "/README.md",
+    "/LICENSE",
+    "/AUTHORS.rst",
+    "/CONTRIBUTING.rst",
+    "/HISTORY.rst",
+]
+
 [dependency-groups]
 dev = [
     # Quality tools are pinned exactly: an upgrade can move the ratchet
     # baseline, so it must be a deliberate change.
     "ruff==0.17.6",
     "pyrefly==1.5.3",
-    "coverage==7.8.2",
-    "bump-my-version~=1.2.4",
-    "twine>=6.1.0",
+    "coverage==7.18.0",
+    "bump-my-version>=1.8",
+    "twine>=7.0",
     # docs
-    "Sphinx>=8.2.3",
+    "Sphinx>=9.0",
     "alabaster>=1.0.0",
-    "sphinxcontrib-mermaid>=1.0.0",
-    "myst_parser>=4.0.1",
-    "watchdog>=6.0.0",
+    "sphinxcontrib-mermaid>=2.1",
+    "myst-parser>=5.2",
+    "watchdog>=7.1",
 ]
 
 # --------------------------------------------------------------------------
@@ -80,7 +95,7 @@ dev = [
 exclude = ["docs", "*.md"]
 line-length = 127
 # The oldest Python we support, not the newest one we test on.
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.format]
 # Single quotes match the existing code, and .bumpversion.toml searches for
@@ -121,7 +136,7 @@ inline-quotes = "single"
 [tool.pyrefly]
 project-includes = ["src", "tests"]
 search-path = ["src"]
-python-version = "3.11"
+python-version = "3.12"
 # Known type errors. Only errors missing from this file fail the check.
 # Regenerate with `make pyrefly-baseline` after fixing some.
 baseline = "pyrefly-baseline.json"
