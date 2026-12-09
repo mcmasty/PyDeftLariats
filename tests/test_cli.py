@@ -1,5 +1,6 @@
 """Tests for the `deft` command line interface."""
 
+import json
 import unittest
 from pathlib import Path
 
@@ -42,6 +43,20 @@ class TestCli(unittest.TestCase):
         result = self.run_example(MATCHING_RECORD)
         assert result.exit_code == 0
         assert 'Data Filter hit' in result.output
+
+    def test_example_matches_on_any_one_filter(self):
+        """Each of the three filters is enough on its own."""
+        failing = {'symbol': 'BTC', 'total_holdings': 10, 'percentage_of_total_supply': 0.01}
+        one_filter_each = [
+            failing | {'symbol': 'OTCMKTS:FRMO'},
+            failing | {'total_holdings': 1000},
+            failing | {'percentage_of_total_supply': 0.1},
+        ]
+        for record in one_filter_each:
+            with self.subTest(record=record):
+                result = self.run_example(json.dumps([record]))
+                assert result.exit_code == 0
+                assert 'Data Filter hit' in result.output
 
     def test_example_with_no_matching_record(self):
         result = self.run_example(f'[{OTHER_RECORD}]')

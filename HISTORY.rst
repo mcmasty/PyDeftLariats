@@ -34,4 +34,10 @@ Unreleased
 * Removed ``deftlariat.core.__version__`` (it was a stale ``0.0.1``); use
   ``deftlariat.__version__``.
 * ``alabaster`` is no longer a runtime dependency.
+* The public API has type annotations. ``NumberComparer.get_record_value``
+  is annotated ``-> object`` (it was ``-> int``, which was wrong).
+* Fixed: ``NumberComparer`` with ``CLOSE_TO`` raised ``TypeError`` when the
+  ``(number, delta)`` tuple came in a one-item list.
+* Fixed: ``DictMatchers`` with ``HAS_ENTRIES`` raised ``TypeError`` for more
+  than one key, value pair when the field held a list of dicts.
 

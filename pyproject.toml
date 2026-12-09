@@ -84,7 +84,9 @@ dev = [
 #   - ruff:     a `# noqa: <RULE>` comment on each existing violation. Find
 #               them with `git grep -n "noqa:"`. Fix the code and delete the
 #               comment; a comment that no longer suppresses anything fails
-#               the check (RUF100).
+#               the check (RUF100). The few that remain are by design:
+#               ARG002 and ANN401 where a matcher takes arbitrary or unused
+#               arguments, and the complexity of DictMatchers.is_match.
 #   - pyrefly:  pyrefly-baseline.json. Fix errors, then `make pyrefly-baseline`.
 #   - coverage: `fail_under` below. Raise it when coverage goes up.
 # Do not add a `# noqa`, a baseline entry or an `ignore` line to get new code
@@ -112,7 +114,6 @@ ignore = [
     "D203",   # conflicts with D211
     "D213",   # conflicts with D212
     "CPY001", # no per-file copyright headers
-    "ANN401", # matchers take arbitrary values and records, as PyHamcrest does; `Any` is the honest type
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -149,4 +150,4 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 # Ratchet: raise this when coverage goes up, never lower it.
-fail_under = 98
+fail_under = 99

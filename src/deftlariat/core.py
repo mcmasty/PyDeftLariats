@@ -6,7 +6,7 @@ answers a single question: does that field of this record match these values?
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping, Sized
 from enum import Enum
 from typing import Any
 
@@ -33,6 +33,9 @@ from hamcrest import (
     starts_with,
     string_contains_in_order,
 )
+
+# A data record. Most matchers look their field up in it by key.
+type DataRecord = Mapping[Any, Any]
 
 # A HAS_ENTRY match takes one key and one value.
 _HAS_ENTRY_VALUE_COUNT = 2
@@ -62,7 +65,7 @@ class MatcherType(Enum):
     HAS_ENTRIES = 'HasEntries'
 
 
-def pull_val(x: Any) -> Any:
+def pull_val[T](x: T) -> T:
     """Return the single value unpacked from a one-item list with ``*``."""
     return x
 
@@ -77,10 +80,10 @@ class Matcher(ABC):
         self.my_logger = logging.getLogger('matching')
 
     @abstractmethod
-    def is_match(self, match_values: Any, data_record: Any) -> bool:
+    def is_match(self, match_values: Any, data_record: Any) -> bool:  # noqa: ANN401
         """Return whether the field of ``data_record`` matches ``match_values``."""
 
-    def validate_key_exists(self, data_record: Any) -> bool:
+    def validate_key_exists(self, data_record: DataRecord) -> bool:
         """Validate match-key-column exists in data record."""
         if self.match_col_key not in data_record:
             self.my_logger.warning(
@@ -91,7 +94,7 @@ class Matcher(ABC):
             return False
         return True
 
-    def get_key_val(self) -> frozenset[Any]:
+    def get_key_val(self) -> frozenset[Hashable]:
         """Generate a value suitable for hashing, dictionary key."""
         return frozenset((self.matcher_type.value, self.match_col_key))
 
@@ -123,7 +126,7 @@ class NothingMatcher(Matcher):
         self.match_col_key = match_col_key
         self.matcher_type = MatcherType.NOTHING
 
-    def is_match(self, match_values: Any, data_record: Any) -> bool:  # noqa: ARG002
+    def is_match(self, match_values: object, data_record: object) -> bool:  # noqa: ARG002
         """Return False, whatever the arguments."""
         self.my_logger.info('No Matcher set, defaults to Nothing Matcher. Always False.')
         return False
@@ -139,13 +142,13 @@ class AnythingMatcher(Matcher):
         self.matcher_type = MatcherType.ANYTHING
         self.my_matcher = anything(f'Anything for {match_col_key}')
 
-    def is_match(self, match_values: Any, data_record: Any) -> bool:  # noqa: ARG002
+    def is_match(self, match_values: object, data_record: object) -> bool:  # noqa: ARG002
         """Return True, whatever the record."""
         return match_equality(self.my_matcher) == data_record
 
 
 class EqualTo(Matcher):
-    """Equal To matching style. Cast everything to str."""
+    """Equal To matching style. Values are compared as they are, with no casting."""
 
     def __init__(self, match_col_key: Hashable) -> None:
         """Bind the matcher to the record field named ``match_col_key``."""
@@ -153,10 +156,17 @@ class EqualTo(Matcher):
         self.match_col_key = match_col_key
         self.matcher_type = MatcherType.EQUAL_TO
 
-    def is_match(self, match_values: Any, data_record: Any) -> bool:
-        """Return whether the field equals the value, or any one of a list of values.
+    def is_match(self, match_values: Sized, data_record: DataRecord) -> bool:
+        """Return whether the field equals ``match_values``.
 
-        When the field itself holds a list, any item of it may equal any of the values.
+        ``match_values`` must have a length: a string, a list, a tuple and so
+        on. Wrap a number or a bool in a list.
+
+        - A list of values: the field may equal any one of them. When the
+          field itself holds a list, any item of it may equal any one of them.
+        - Anything else: the field must equal it as a whole.
+
+        Raises NotImplementedError when ``match_values`` is empty.
         """
         if not self.validate_key_exists(data_record):
             return False
@@ -213,7 +223,7 @@ class TextComparer(Matcher):
             msg = f'Matcher for {matcher_type} not implemented'
             raise NotImplementedError(msg)
 
-    def is_match(self, match_values: Any, data_record: Any) -> bool:
+    def is_match(self, match_values: str | list[str], data_record: DataRecord) -> bool:
         """Return whether the field's text matches the value, or any one of a list of values."""
         if not self.validate_key_exists(data_record):
             return False
@@ -237,7 +247,7 @@ class TextComparer(Matcher):
 class NumberComparer(Matcher):
     """Compare the field with a number."""
 
-    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType, convert_none_to: Any = None) -> None:
+    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType, convert_none_to: object = None) -> None:
         """Bind the matcher to a field and pick one of the number comparisons.
 
         A field that holds None is compared as ``convert_none_to`` when that is given.
@@ -275,7 +285,7 @@ class NumberComparer(Matcher):
             msg = f'Matcher for {matcher_type} not implemented'
             raise NotImplementedError(msg)
 
-    def get_record_value(self, data_record: Any) -> Any:
+    def get_record_value(self, data_record: DataRecord) -> object:
         """If you want to convert a None to an Int, set a replacement value."""
         if self.convert_none and data_record[self.match_col_key] is None:
             return_val = self.replacement_val
@@ -283,11 +293,14 @@ class NumberComparer(Matcher):
             return_val = data_record[self.match_col_key]
         return return_val
 
-    def is_match(self, match_values: Any, data_record: Any) -> bool:
+    def is_match(self, match_values: Any, data_record: DataRecord) -> bool:  # noqa: ANN401
         """Return whether the field compares true with the number.
 
-        ``match_values`` is a number, a one-item list, or for CLOSE_TO a
-        ``(number, delta)`` tuple.
+        ``match_values`` is a number or a one-item list that holds it. For
+        CLOSE_TO it is a ``(number, delta)`` tuple, or a one-item list that
+        holds that tuple.
+
+        Raises NotImplementedError for an empty list or a list of several items.
         """
         if not self.validate_key_exists(data_record):
             return False
@@ -301,6 +314,9 @@ class NumberComparer(Matcher):
             if len(match_values) == 1:
                 q_match_values = pull_val(*match_values)
                 test_val = self.get_record_value(data_record)
+                if self.matcher_type == MatcherType.CLOSE_TO:
+                    # The one item is the (number, delta) tuple
+                    return match_equality(self.my_matcher(*q_match_values)) == test_val
                 return match_equality(self.my_matcher(q_match_values)) == test_val
             cls_name = self.__class__.__name__
             msg = f'Cannot use {cls_name} to check  a list of values'
@@ -334,7 +350,7 @@ class ExistsMatchers(Matcher):
             msg = f'Matcher for {matcher_type} not implemented'
             raise NotImplementedError(msg)
 
-    def is_match(self, data_record: Any) -> bool:
+    def is_match(self, data_record: DataRecord) -> bool:
         """Return whether the field passes the existence check. Takes no match values."""
         if not self.validate_key_exists(data_record):
             return False
@@ -386,11 +402,23 @@ class DictMatchers(Matcher):
             msg = f'Matcher for {matcher_type} not implemented'
             raise NotImplementedError(msg)
 
-    def is_match(self, *match_values: Any, data_record: Any) -> bool:  # noqa: C901, PLR0911
+    def is_match(self, *match_values: Any, data_record: DataRecord) -> bool:  # noqa: ANN401, C901, PLR0911
         """Return whether the field holds the entries.
 
-        ``match_values`` is a key and a value, one or more dicts, or a list of
-        dicts of which any one may match. ``data_record`` is keyword-only.
+        ``data_record`` is keyword-only. At least one match value is required.
+        A field that is missing, None or empty never matches. ``match_values``
+        takes one of these forms:
+
+        - A key and a value. HAS_ENTRIES also takes several key, value pairs,
+          all of which must be present. The field may be a dict, or a list of
+          dicts of which any one may match.
+        - One list of dicts, of which any one may match. The field may be a
+          dict or a list of dicts.
+        - One or more dicts, of which any one may match. The field must be a
+          dict.
+
+        With HAS_ENTRY, each dict holds a single entry and at most two match
+        values are accepted; more raise ValueError.
         """
         if not self.validate_key_exists(data_record):
             return False
@@ -423,7 +451,7 @@ class DictMatchers(Matcher):
 
         if isinstance(data_record[self.match_col_key], list):
             # has_item will iterate a sequence ...
-            return match_equality(has_item(has_entry(*match_values))) == list(data_record[self.match_col_key])
+            return match_equality(has_item(self.my_matcher(*match_values))) == list(data_record[self.match_col_key])
 
         if isinstance(match_values[0], dict):
             check_list = []

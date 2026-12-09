@@ -444,7 +444,7 @@ class TestExistenceMatcherBoundaryCases(TestCase):
 
     def test_bad_matcher_type(self):
         with self.assertRaises(NotImplementedError):
-            self.comparer = NumberComparer('Foo', MatcherType.STARTS_WITH)
+            self.comparer = ExistsMatchers('Foo', MatcherType.STARTS_WITH)
 
 
 class TestExistsMatchers(TestCase):
@@ -616,6 +616,8 @@ class TestMatcherEquality(TestCase):
             NumberComparer('age', MatcherType.GREATER_THAN),
             NumberComparer('age', MatcherType.LESS_THAN),
         )
+        # Same matcher type and key, different class
+        self.assertNotEqual(NothingMatcher('name'), AbstractTestMatcher('name'))
         self.assertNotEqual(NothingMatcher('name'), AnythingMatcher('name'))
         self.assertNotEqual(EqualTo('name'), 'name')
 
@@ -625,14 +627,53 @@ class TestMatcherEquality(TestCase):
         self.assertEqual(lookup[EqualTo('name')], 'first')
 
 
-class TestUnsupportedMatcherTypes(TestCase):
-    def test_exists_matchers_rejects_other_types(self):
-        with self.assertRaises(NotImplementedError):
-            ExistsMatchers('name', MatcherType.EQUAL_TO)
-
-    def test_dict_matchers_rejects_other_types(self):
+class TestDictMatchersBoundaryCases(TestCase):
+    def test_bad_matcher_type(self):
         with self.assertRaises(NotImplementedError):
             DictMatchers('name', MatcherType.EQUAL_TO)
+
+    def test_key_not_in_data_record(self):
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRY)
+
+        self.assertFalse(operator.is_match('a', 'b', data_record={'other': {'a': 'b'}}))
+
+    def test_has_entries_on_list_of_dicts(self):
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRIES)
+        record = {'skills': [{'a': 'b', 'c': 'd'}, {'e': 'f'}]}
+
+        self.assertTrue(operator.is_match('a', 'b', 'c', 'd', data_record=record))
+        self.assertTrue(operator.is_match('e', 'f', data_record=record))
+        # Both entries must be in the same dict
+        self.assertFalse(operator.is_match('a', 'b', 'e', 'f', data_record=record))
+
+
+class TestCloseToInList(TestCase):
+    def test_tuple_in_one_item_list(self):
+        close_check = NumberComparer('number', MatcherType.CLOSE_TO)
+
+        self.assertTrue(close_check.is_match([(4, 2)], {'number': 5}))
+        self.assertFalse(close_check.is_match([(10, 2)], {'number': 5}))
+        # Same answers as the bare tuple
+        self.assertTrue(close_check.is_match((4, 2), {'number': 5}))
+        self.assertFalse(close_check.is_match((10, 2), {'number': 5}))
+
+
+class TestContainsString(TestCase):
+    def test_contains_string(self):
+        contains = TextComparer('dept', MatcherType.CONTAINS_STRING)
+        record = {'dept': 'Brass Section'}
+
+        self.assertTrue(contains.is_match('ass Sec', record))
+        self.assertFalse(contains.is_match('Strings', record))
+        self.assertTrue(contains.is_match(['Strings', 'Brass'], record), 'Any one of a list may match')
+        self.assertFalse(contains.is_match(['Strings', 'Reeds'], record))
+
+    def test_contains_string_in_order(self):
+        in_order = TextComparer('dept', MatcherType.CONTAINS_STRING_IN_ORDER)
+        record = {'dept': 'Brass Section'}
+
+        self.assertTrue(in_order.is_match('Section', record))
+        self.assertFalse(in_order.is_match('Strings', record))
 
 
 class TestDictMatchersEmptyField(TestCase):
