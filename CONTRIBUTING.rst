@@ -64,11 +64,10 @@ Ready to contribute? Here's how to set up `src` for local development.
 
     $ git clone git@github.com:your_name_here/src.git
 
-3. Install your local copy into a virtualenv. Assuming you have virtualenvwrapper installed, this is how you set up your fork for local development::
+3. Install your local copy with `uv <https://docs.astral.sh/uv/>`_. This creates ``.venv`` with the package and the dev tools::
 
-    $ mkvirtualenv src
     $ cd src/
-    $ python setup.py develop
+    $ make install
 
 4. Create a branch for local development::
 
@@ -76,14 +75,17 @@ Ready to contribute? Here's how to set up `src` for local development.
 
    Now you can make your changes locally.
 
-5. When you're done making changes, check that your changes pass flake8 and the
-   tests, including testing other Python versions with tox::
+5. When you're done making changes, check that they pass the quality gates
+   (ruff, pyrefly and the coverage floor) and the tests on every supported
+   Python version::
 
-    $ flake8 src tests
-    $ python setup.py test or pytest
-    $ tox
+    $ make check
+    $ make test-all
 
-   To get flake8 and tox, just pip install them into your virtualenv.
+   The gates are a ratchet: existing issues are recorded, new ones fail. Do
+   not add a ``# noqa`` comment, a pyrefly baseline entry or a ruff ``ignore``
+   line to get new code through. See the "Quality ratchet" comment in
+   ``pyproject.toml``.
 
 6. Commit your changes and push your branch to GitHub::
 
@@ -102,9 +104,8 @@ Before you submit a pull request, check that it meets these guidelines:
 2. If the pull request adds functionality, the docs should be updated. Put
    your new functionality into a function with a docstring, and add the
    feature to the list in README.rst.
-3. The pull request should work for Python 3.5, 3.6, 3.7 and 3.8, and for PyPy. Check
-   https://travis-ci.com/mcmasty/src/pull_requests
-   and make sure that the tests pass for all supported Python versions.
+3. The pull request should work for Python 3.11 to 3.15. The GitHub Actions
+   run on the pull request tests every supported version.
 
 Tips
 ----
@@ -112,7 +113,7 @@ Tips
 To run a subset of tests::
 
 
-    $ python -m unittest tests.test_src
+    $ uv run python -m unittest tests.test_core
 
 Deploying
 ---------

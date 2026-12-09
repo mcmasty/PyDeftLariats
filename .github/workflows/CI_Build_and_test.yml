@@ -1,14 +1,33 @@
 name: Python package
 
-on: [push]
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  quality:
+    # The ratchet: lint, format, types and coverage. See pyproject.toml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --python 3.15
+      - name: Run every quality gate
+        run: make check
 
+  test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
       - uses: actions/checkout@v4
@@ -16,15 +35,7 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
       - name: Install dependencies
-        run: uv sync --all-extras
-      - name: Lint with ruff
-        run: |
-          # stop the build if there are Python syntax errors or undefined names
-          uv run ruff check . --select=E9,F63,F7,F82
-          # exit-zero treats all errors as warnings
-          uv run ruff check . --exit-zero
+        run: uv sync --locked --no-dev --python ${{ matrix.python-version }}
       - name: Test with unittest
-        run: uv run python -m unittest discover -s ./tests
+        run: uv run --no-dev python -m unittest discover -s ./tests
