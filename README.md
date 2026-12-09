@@ -79,7 +79,7 @@ Running from the command line:
 
 
 ``` 
-curl 'https://api.coingecko.com/api/v3/companies/public_treasury/bitcoin' |  jq '.companies[]' | deft example-coingecko
+curl 'https://api.coingecko.com/api/v3/companies/public_treasury/bitcoin' |  jq '.companies' | deft example-coingecko
 ```
 
 

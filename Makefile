@@ -90,7 +90,7 @@ docs: docs-build ## build the documentation and open it in a browser
 	$(BROWSER) docs/_build/html/index.html
 
 servedocs: docs ## compile the docs watching for changes
-	uv run watchmedo shell-command -p '*.rst;*.md' -c '$(MAKE) -C docs html' -R -D .
+	uv run watchmedo shell-command -p '**/*.rst;**/*.md' -c '$(MAKE) -C docs html' -R -D .
 
 dist: clean ## builds source and wheel package
 	uv build
