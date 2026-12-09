@@ -112,6 +112,7 @@ ignore = [
     "D203",   # conflicts with D211
     "D213",   # conflicts with D212
     "CPY001", # no per-file copyright headers
+    "ANN401", # matchers take arbitrary values and records, as PyHamcrest does; `Any` is the honest type
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -148,4 +149,4 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 # Ratchet: raise this when coverage goes up, never lower it.
-fail_under = 92
+fail_under = 98

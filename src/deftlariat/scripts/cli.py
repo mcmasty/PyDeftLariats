@@ -1,7 +1,8 @@
-"""Console script for src."""
+"""Console script for PyDeftLariats."""
 
 import json
 import sys
+from typing import TextIO
 
 import click
 
@@ -10,16 +11,18 @@ from deftlariat import EqualTo, MatcherType, NumberComparer, __version__
 
 @click.group(no_args_is_help=True)
 @click.version_option(version=__version__)
-def deft_cli():  # noqa: ANN201
+def deft_cli() -> None:
     """Console script for deft lariats."""
 
 
 @deft_cli.command()
 @click.option('--data-file', help='file to work with', type=click.File('r'), default=sys.stdin)
-def example_coingecko(data_file) -> None:  # noqa: ANN001
-    """Coin Gecko Example. Demonstrate how to use the data filter with a list of dictionaries from
+def example_coingecko(data_file: TextIO) -> None:
+    """Coin Gecko Example.
+
+    Demonstrate how to use the data filter with a list of dictionaries from
     coingecko.com API. Return records that match any one of three configured filters.
-    """  # noqa: D205
+    """
     click.echo(
         'Example One - Data Filter.  \nThis example will search the input list of dictionaries for '
         'records that match any of three filters.\n\n'
@@ -52,7 +55,6 @@ def example_coingecko(data_file) -> None:  # noqa: ANN001
             click.echo(f'Error parsing JSON: {e}')
             return
 
-    # TODO: Assume stream is a json list  # noqa: FIX002, TD002, TD003
     field_key = 'symbol'
     filter_one = EqualTo(field_key)
     target_value = 'OTCMKTS:FRMO'

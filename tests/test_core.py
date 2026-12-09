@@ -9,6 +9,7 @@ from deftlariat import (
     ExistsMatchers,
     Matcher,
     MatcherType,
+    NothingMatcher,
     NumberComparer,
     TextComparer,
 )
@@ -17,7 +18,7 @@ from deftlariat import (
 class TestAnythingMatcher(TestCase):
     def test_record_is_match(self):
         a_matcher = AnythingMatcher('full_record')
-        test_data = dict()  # noqa: C408
+        test_data = {}
         assert_that(a_matcher.is_match('full_record', test_data), equal_to(True))
 
         test_obj = object()
@@ -88,25 +89,26 @@ class TestEqualTo(TestCase):
         self.assertTrue(name_check.is_match([True], test_data_record), 'Check boolean does match')
 
     def test_obj(self):
-        class MyObject:  # noqa: PLW1641
+        class MyObject:
             def __init__(self, something):
                 self.foo = something
 
             def __eq__(self, other):
                 return self.foo == other.foo
 
+            def __hash__(self):
+                return hash(self.foo)
+
         a = MyObject('cad')
         test_data_record = {'full_name': [a]}
-        print(test_data_record)  # noqa: T201
 
         b = MyObject(None)
         name_check = EqualTo('full_name')
         target_value = [b]
-        print(name_check.is_match(target_value, test_data_record))  # noqa: T201
         self.assertFalse(name_check.is_match(target_value, test_data_record), 'Check boolean no match')
 
         target_value = [MyObject('cad'), MyObject('aaa')]
-        print(name_check.is_match(target_value, test_data_record))  # noqa: T201
+        self.assertTrue(name_check.is_match(target_value, test_data_record), 'One of the objects is equal')
 
 
 class TestTextCompareBoundaryCases(TestCase):
@@ -120,9 +122,9 @@ class TestTextCompareBoundaryCases(TestCase):
             MatcherType.EQUAL_TO_IGNORE_CASE,
         ]
 
-        self.my_text_comparer_list = list()  # noqa: C408
-        for type in text_matcher_types:  # noqa: A001
-            self.my_text_comparer_list.append(TextComparer('text_col', type))
+        self.my_text_comparer_list = []
+        for m_type in text_matcher_types:
+            self.my_text_comparer_list.append(TextComparer('text_col', m_type))
 
     def test_empty_input_list(self):
         test_data_record = {'text_col': 'some text value'}
@@ -360,15 +362,13 @@ class TestMatcher(TestCase):
 
     def test_get_key_value(self):
         abc_matcher = AbstractTestMatcher('some_key_field')
-        print(abc_matcher.get_key_val())  # noqa: T201
-
         test_key = frozenset(('some_key_field', MatcherType.NOTHING.value))
         assert_that(abc_matcher.get_key_val(), equal_to(test_key))
 
     def test_str(self):
         abc_matcher = AbstractTestMatcher('some_key_field')
         assert_that('some_key_field', is_in(abc_matcher.__str__()), 'Check output')
-        print(abc_matcher.__str__())  # noqa: T201
+        assert_that(str(abc_matcher), equal_to("Matcher for 'Nothing' matching on field 'some_key_field'"))
 
     def test_match(self):
         abc_matcher = AbstractTestMatcher('some_key_field')
@@ -387,7 +387,7 @@ class TestNumberMatcherBoundaryCases(TestCase):
             MatcherType.CLOSE_TO,
         ]
 
-        self.my_number_comparere_list = list()  # noqa: C408
+        self.my_number_comparere_list = []
         for m_type in number_matcher_types:
             self.my_number_comparere_list.append(NumberComparer('number_col', m_type))
 
@@ -432,7 +432,7 @@ class TestExistenceMatcherBoundaryCases(TestCase):
             MatcherType.NOT_NONE_OR_EMPTY,
         ]
 
-        self.my_exists_comparer_list = list()  # noqa: C408
+        self.my_exists_comparer_list = []
         for m_type in exists_matcher_types:
             self.my_exists_comparer_list.append(ExistsMatchers('number_col', m_type))
 
@@ -440,8 +440,6 @@ class TestExistenceMatcherBoundaryCases(TestCase):
         test_data_record = {'some_other_columns': 11223344}
 
         for comparer in self.my_exists_comparer_list:
-            target_value = []  # noqa: F841
-
             assert_that(comparer.is_match(test_data_record), equal_to(False), 'Return False when field not available.')
 
     def test_bad_matcher_type(self):
@@ -594,12 +592,52 @@ class TestDictMatchers(TestCase):
         with self.assertRaises(ValueError):
             assert_that(operator.is_match('a', 'b', 'c', 'd', data_record={'dumb': {'c': 'd', 'a': 'b'}}), equal_to(True))
 
-    def test_this(self):
-        target_skills = [  # noqa: F841
-            {'id': '61d8923376841a071b5fb398', 'identifier': 'Alto Sax'},
-            {'id': '61d8923376841a071b5fb39a', 'identifier': 'Tenor Sax'},
-            {'id': '61d8923376841a071b5fb39c', 'identifier': 'Bari Sax'},
-            {'id': '61d8923376841a071b5fb39e', 'identifier': 'Trumpet'},
-            {'id': '61d8923376841a071b5fb3a0', 'identifier': 'Trombone'},
-            {'id': '6223aa9d10a7d3001e006f66', 'identifier': '2nd Trumpet'},
-        ]
+
+class TestNothingMatcher(TestCase):
+    def test_never_matches(self):
+        matcher = NothingMatcher('name')
+
+        self.assertFalse(matcher.is_match('Scarlet Shelton', {'name': 'Scarlet Shelton'}))
+        self.assertFalse(matcher.is_match(None, None))
+
+
+class TestMatcherEquality(TestCase):
+    def test_equal_when_class_type_and_key_agree(self):
+        self.assertEqual(EqualTo('name'), EqualTo('name'))
+        self.assertEqual(hash(EqualTo('name')), hash(EqualTo('name')))
+        self.assertEqual(
+            NumberComparer('age', MatcherType.GREATER_THAN),
+            NumberComparer('age', MatcherType.GREATER_THAN),
+        )
+
+    def test_not_equal_when_key_type_or_class_differ(self):
+        self.assertNotEqual(EqualTo('name'), EqualTo('full_name'))
+        self.assertNotEqual(
+            NumberComparer('age', MatcherType.GREATER_THAN),
+            NumberComparer('age', MatcherType.LESS_THAN),
+        )
+        self.assertNotEqual(NothingMatcher('name'), AnythingMatcher('name'))
+        self.assertNotEqual(EqualTo('name'), 'name')
+
+    def test_usable_as_dictionary_key(self):
+        lookup = {EqualTo('name'): 'first'}
+
+        self.assertEqual(lookup[EqualTo('name')], 'first')
+
+
+class TestUnsupportedMatcherTypes(TestCase):
+    def test_exists_matchers_rejects_other_types(self):
+        with self.assertRaises(NotImplementedError):
+            ExistsMatchers('name', MatcherType.EQUAL_TO)
+
+    def test_dict_matchers_rejects_other_types(self):
+        with self.assertRaises(NotImplementedError):
+            DictMatchers('name', MatcherType.EQUAL_TO)
+
+
+class TestDictMatchersEmptyField(TestCase):
+    def test_none_or_empty_field_never_matches(self):
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRY)
+
+        for empty in (None, {}, []):
+            self.assertFalse(operator.is_match('a', 'b', data_record={'skills': empty}))
