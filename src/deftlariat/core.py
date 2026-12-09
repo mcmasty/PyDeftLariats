@@ -286,7 +286,7 @@ class NumberComparer(Matcher):
             raise NotImplementedError(msg)
 
     def get_record_value(self, data_record: DataRecord) -> object:
-        """If you want to convert a None to an Int, set a replacement value."""
+        """Return the field's value, or the replacement value when it is None and one was set."""
         if self.convert_none and data_record[self.match_col_key] is None:
             return_val = self.replacement_val
         else:
@@ -417,8 +417,9 @@ class DictMatchers(Matcher):
         - One or more dicts, of which any one may match. The field must be a
           dict.
 
-        With HAS_ENTRY, each dict holds a single entry and at most two match
-        values are accepted; more raise ValueError.
+        With HAS_ENTRY, more than two match values raise ValueError once the
+        field is found and not empty, and a dict matched against a dict field
+        must hold a single entry.
         """
         if not self.validate_key_exists(data_record):
             return False
