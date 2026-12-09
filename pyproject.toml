@@ -49,7 +49,7 @@ dev = [
     # baseline, so it must be a deliberate change.
     "ruff==0.17.6",
     "pyrefly==1.5.3",
-    "coverage>=7.8.2",
+    "coverage==7.8.2",
     "bump-my-version~=1.2.4",
     "twine>=6.1.0",
     # docs

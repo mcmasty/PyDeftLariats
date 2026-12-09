@@ -15,4 +15,4 @@ COPY src ./src
 # Install dependencies using uv
 RUN uv sync --frozen --no-dev
 
-CMD ["uv", "run", "python"]
+CMD ["uv", "run", "--no-sync", "python"]

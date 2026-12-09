@@ -24,10 +24,10 @@ for line in sys.stdin:
 endef
 export PRINT_HELP_PYSCRIPT
 
-BROWSER := uv run python -c "$$BROWSER_PYSCRIPT"
+BROWSER := uv run --no-project python -c "$$BROWSER_PYSCRIPT"
 
 help:
-	@uv run python -c "$$PRINT_HELP_PYSCRIPT" < $(MAKEFILE_LIST)
+	@uv run --no-project python -c "$$PRINT_HELP_PYSCRIPT" < $(MAKEFILE_LIST)
 
 install: ## create .venv with the package and the dev tools
 	uv sync
