@@ -35,7 +35,7 @@ $ curl -OJL https://github.com/mcmasty/PyDeftLariats/tarball/master
 Once you have a copy of the source, you can install it with:
 
 ```console
-$ python setup.py install
+$ pip install .
 ```
 
 [github repo]: https://github.com/mcmasty/PyDeftLariats
