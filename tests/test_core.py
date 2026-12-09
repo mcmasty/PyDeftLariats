@@ -646,6 +646,29 @@ class TestDictMatchersBoundaryCases(TestCase):
         # Both entries must be in the same dict
         self.assertFalse(operator.is_match('a', 'b', 'e', 'f', data_record=record))
 
+    def test_every_pair_is_checked_on_list_of_dicts(self):
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRIES)
+
+        # A repeated key is two constraints, not one
+        self.assertFalse(operator.is_match('x', 1, 'x', 2, data_record={'skills': [{'x': 2}]}))
+        # Keys need not be sortable against each other
+        self.assertTrue(operator.is_match(1, 'a', 'b', 2, data_record={'skills': [{1: 'a', 'b': 2}]}))
+
+    def test_key_may_be_a_matcher_on_list_of_dicts(self):
+        record = {'skills': [{'sku1': 3}]}
+
+        for matcher_type in (MatcherType.HAS_ENTRY, MatcherType.HAS_ENTRIES):
+            with self.subTest(matcher_type=matcher_type):
+                operator = DictMatchers('skills', matcher_type)
+                self.assertTrue(operator.is_match(starts_with('sku'), 3, data_record=record))
+                self.assertFalse(operator.is_match(starts_with('part'), 3, data_record=record))
+
+    def test_unpaired_values_on_list_of_dicts(self):
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRIES)
+
+        with self.assertRaises(TypeError):
+            operator.is_match('a', 'b', 'c', data_record={'skills': [{'a': 'b'}]})
+
 
 class TestCloseToInList(TestCase):
     def test_tuple_in_one_item_list(self):

@@ -451,7 +451,14 @@ class DictMatchers(Matcher):
 
         if isinstance(data_record[self.match_col_key], list):
             # has_item will iterate a sequence ...
-            return match_equality(has_item(self.my_matcher(*match_values))) == list(data_record[self.match_col_key])
+            # One has_entry per key, value pair, all against the same dict. has_entry
+            # keeps a matcher given as the key working, which has_entries does not.
+            if len(match_values) % 2:
+                msg = 'A field that holds a list needs match values in key, value pairs'
+                raise TypeError(msg)
+            pairs = zip(match_values[::2], match_values[1::2], strict=True)
+            every_pair = all_of(*(has_entry(key, value) for key, value in pairs))
+            return match_equality(has_item(every_pair)) == list(data_record[self.match_col_key])
 
         if isinstance(match_values[0], dict):
             check_list = []
