@@ -122,8 +122,13 @@ A reminder for the maintainers on how to deploy.
 Make sure all your changes are committed (including an entry in HISTORY.rst).
 Then run::
 
-$ uv run bump-my-version bump patch # possible: major / minor / patch
-$ git push
-$ git push --tags
+    $ uv run bump-my-version bump patch # possible: major / minor / patch
+    $ git push
+    $ git push --tags
+    $ gh release create vX.Y.Z --verify-tag --generate-notes
 
-Then build and upload the release to PyPI with ``make release``.
+Do not attach files to the release and do not upload to PyPI by hand.
+Publishing the release starts the ``Release`` workflow, which builds the
+package once, generates SLSA provenance for it, attaches the files and the
+provenance to the release, and publishes the same files to PyPI through
+Trusted Publishing.
