@@ -1,3 +1,6 @@
+from datetime import date
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 from unittest import TestCase
 
@@ -99,6 +102,12 @@ class TestEqualTo(TestCase):
         self.assertTrue(EqualTo('tags', ['z', 'b']).is_match(record))
         self.assertFalse(EqualTo('tags', ['y', 'z']).is_match(record))
 
+    def test_list_field_may_equal_a_choice_as_a_whole(self):
+        record = {'tags': ['a', 'b']}
+
+        self.assertTrue(EqualTo('tags', [['a', 'b'], ['c', 'd']]).is_match(record))
+        self.assertFalse(EqualTo('tags', [['a'], ['c', 'd']]).is_match(record))
+
     def test_is_key_not_in_data(self):
         self.assertFalse(EqualTo('name', ['Scarlet Shelton']).is_match({'full_name': 'Scarlet Shelton'}))
 
@@ -191,6 +200,17 @@ class TestStartsWith(TestCase):
         self.assertTrue(dept_starts_with(['2222', '1122', '3333']), 'multiple item list')
         self.assertFalse(dept_starts_with('122'), 'No-Match')
 
+    def test_filters_that_match_different_text_are_not_equal(self):
+        starts_with_true = TextComparer('flag', MatcherType.STARTS_WITH, True)
+        starts_with_one = TextComparer('flag', MatcherType.STARTS_WITH, 1)
+
+        self.assertTrue(starts_with_true.is_match({'flag': 'True'}))
+        self.assertFalse(starts_with_one.is_match({'flag': 'True'}))
+        self.assertNotEqual(starts_with_true, starts_with_one)
+        self.assertEqual(starts_with_one, TextComparer('flag', MatcherType.STARTS_WITH, '1'))
+        self.assertEqual(starts_with_one.match_values, '1')
+        self.assertEqual(TextComparer('flag', MatcherType.STARTS_WITH, [1, 2]).match_values, ('1', '2'))
+
     def test_values_that_are_not_text_are_cast_to_str(self):
         record = {'department': 11223344}
 
@@ -247,6 +267,21 @@ class TestContainsString(TestCase):
         self.assertTrue(in_order(('Br', 'ss', 'Sec')))
         self.assertFalse(in_order(['Section', 'Brass']), 'Both are there, in the other order')
         self.assertFalse(in_order(['Brass', 'Strings']), 'Every value must be there')
+
+    def test_in_order_needs_one_occurrence_for_each_value(self):
+        def in_order(values, text):
+            return TextComparer('dept', MatcherType.CONTAINS_STRING_IN_ORDER, values).is_match({'dept': text})
+
+        self.assertFalse(in_order(['id', 'id'], 'id'), 'One occurrence does not count twice')
+        self.assertTrue(in_order(['id', 'id'], 'id-id'))
+        self.assertFalse(in_order(['foobar', 'foo'], 'foobar'), 'The second must come after the end of the first')
+        self.assertTrue(in_order(['foobar', 'foo'], 'foobarfoo'))
+        self.assertFalse(in_order(['aba', 'ba'], 'aba'), 'Occurrences may not overlap')
+
+    def test_in_order_matcher_describes_itself(self):
+        matcher = TextComparer('dept', MatcherType.CONTAINS_STRING_IN_ORDER, ['Brass', 'Section'])
+
+        self.assertEqual(str(matcher.my_matcher), "a string containing, in order, 'Brass', 'Section'")
 
     def test_in_order_rejects_a_set(self):
         with self.assertRaises(TypeError):
@@ -314,6 +349,24 @@ class TestNumberMatcherBoundaryCases(TestCase):
             with self.subTest(m_type=m_type), self.assertRaises(ValueError):
                 NumberComparer('number_col', m_type, [1, 2, 3, 4])
 
+    def test_empty_values_of_any_kind_are_rejected_when_built(self):
+        for m_type in [*ORDERING_MATCHER_TYPES, MatcherType.CLOSE_TO]:
+            for empty in ((), set(), {}, ''):
+                with self.subTest(m_type=m_type, empty=empty), self.assertRaises(ValueError):
+                    NumberComparer('number_col', m_type, empty)
+
+    def test_values_that_are_not_numbers_are_rejected_when_built(self):
+        for m_type in ORDERING_MATCHER_TYPES:
+            for values in ('10', b'10', None, {1, 2}, {'a': 1}, [[4]], [None], ['10']):
+                with self.subTest(m_type=m_type, values=values), self.assertRaises(TypeError):
+                    NumberComparer('number_col', m_type, values)
+
+    def test_other_ordered_values_are_accepted(self):
+        record = {'number_col': date(2026, 6, 1)}
+
+        self.assertTrue(NumberComparer('number_col', MatcherType.GREATER_THAN, date(2026, 1, 1)).is_match(record))
+        self.assertTrue(NumberComparer('number_col', MatcherType.LESS_THAN, Decimal('2.5')).is_match({'number_col': 2}))
+
     def test_bad_matcher_type(self):
         with self.assertRaises(NotImplementedError):
             NumberComparer('Foo', MatcherType.STARTS_WITH, 5)
@@ -334,9 +387,15 @@ class TestCloseTo(TestCase):
         with self.assertRaises(TypeError):
             NumberComparer('number', MatcherType.CLOSE_TO, 4)
 
-    def test_values_that_are_not_numbers_are_rejected_when_built(self):
-        with self.assertRaises(TypeError):
-            NumberComparer('number', MatcherType.CLOSE_TO, ('a', 'b'))
+    def test_values_that_are_not_real_numbers_are_rejected_when_built(self):
+        for values in (('a', 'b'), ('4', 2), (4, None), (1j, 1), (4, b'2')):
+            with self.subTest(values=values), self.assertRaises(TypeError):
+                NumberComparer('number', MatcherType.CLOSE_TO, values)
+
+    def test_decimal_and_fraction_are_numbers(self):
+        for values in ((Decimal('4.5'), 1), (Fraction(9, 2), Fraction(1, 2)), (4.5, True)):
+            with self.subTest(values=values):
+                self.assertTrue(NumberComparer('number', MatcherType.CLOSE_TO, values).is_match({'number': 5}))
 
     def test_wrong_number_of_values_is_rejected_when_built(self):
         for values in ((4,), (4, 2, 1), [(4, 2, 1)]):
@@ -412,6 +471,15 @@ class TestRepr(TestCase):
         self.assertEqual(repr(EqualTo('x', [1, 2])), "EqualTo('x', (1, 2))")
         self.assertEqual(
             repr(DictMatchers('skills', MatcherType.HAS_ENTRY, 'a', 'b')),
+            "DictMatchers('skills', MatcherType.HAS_ENTRY, 'a', 'b')",
+        )
+        self.assertEqual(
+            repr(DictMatchers('skills', MatcherType.HAS_ENTRIES, 'a', 1, 'a', 2)),
+            "DictMatchers('skills', MatcherType.HAS_ENTRIES, 'a', 1, 'a', 2)",
+            'A key given twice is shown twice',
+        )
+        self.assertEqual(
+            repr(DictMatchers('skills', MatcherType.HAS_ENTRY, [{'a': 'b'}])),
             "DictMatchers('skills', MatcherType.HAS_ENTRY, {'a': 'b'})",
         )
         self.assertEqual(
@@ -564,6 +632,25 @@ class TestDictMatchersBoundaryCases(TestCase):
                     self.assertTrue(DictMatchers('skills', matcher_type, starts_with('sku'), 3).is_match(record))
                     self.assertFalse(DictMatchers('skills', matcher_type, starts_with('part'), 3).is_match(record))
 
+    def test_key_that_no_dict_can_hold_is_rejected_when_built(self):
+        with self.assertRaises(TypeError):
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, 'ok', True, ['bad', 'key'], 2)
+
+    def test_key_is_looked_up_as_a_dict_does(self):
+        nan = float('nan')
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRY, nan, 1)
+
+        self.assertTrue(operator.is_match({'skills': {nan: 1}}), 'The same NaN object is found')
+        self.assertTrue(operator.is_match({'skills': [{'a': 'b'}, {nan: 1}]}))
+        self.assertFalse(operator.is_match({'skills': {float('nan'): 1}}), 'Another NaN is another key')
+
+    def test_value_may_be_a_matcher_or_unhashable(self):
+        record = {'skills': {'level': 7, 'tags': ['a', 'b']}}
+
+        self.assertTrue(DictMatchers('skills', MatcherType.HAS_ENTRY, 'level', greater_than(5)).is_match(record))
+        self.assertFalse(DictMatchers('skills', MatcherType.HAS_ENTRY, 'level', greater_than(9)).is_match(record))
+        self.assertTrue(DictMatchers('skills', MatcherType.HAS_ENTRY, 'tags', ['a', 'b']).is_match(record))
+
     def test_no_values_are_rejected_when_built(self):
         for values in ((), ([],)):
             with self.subTest(values=values), self.assertRaises(ValueError):
@@ -631,6 +718,33 @@ class TestMatcherEquality(TestCase):
         self.assertEqual(lookup[EqualTo('name', 'Ann')], 'first')
         self.assertEqual(lookup[EqualTo('name', 'Bob')], 'second')
 
+    def test_dict_matchers_equality_ignores_the_order_of_entries(self):
+        self.assertEqual(
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': 1, 'b': 2}),
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'b': 2, 'a': 1}),
+        )
+        self.assertEqual(
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, 'a', 1, 'b', 2),
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'b': 2, 'a': 1}),
+        )
+        self.assertNotEqual(
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, 'a', 1, 'a', 2),
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': 2}),
+            'A key given twice is not the same as the key given once',
+        )
+        self.assertNotEqual(
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': 1}),
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': 2}),
+        )
+        self.assertNotEqual(
+            DictMatchers('skills', MatcherType.HAS_ENTRY, {'a': 1}),
+            DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': 1}),
+        )
+
+    def test_get_key_val_ignores_the_values(self):
+        self.assertEqual(EqualTo('name', 'Ann').get_key_val(), EqualTo('name', 'Bob').get_key_val())
+        self.assertNotEqual(EqualTo('name', 'Ann'), EqualTo('name', 'Bob'))
+
     def test_hashable_with_values_that_are_not(self):
         matcher = DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': ['b']})
 
@@ -676,6 +790,12 @@ class TestCombinators(TestCase):
         self.assertFalse(ann_or_a_child.is_match(self.bob_adult))
         self.assertTrue(adult_not_ann.is_match(self.bob_adult))
         self.assertFalse(adult_not_ann.is_match(self.ann_adult))
+
+    def test_anything_matcher_is_the_exception_for_a_missing_field(self):
+        no_name = {'age': 30}
+
+        self.assertTrue(AnythingMatcher('name').is_match(no_name))
+        self.assertFalse(Not(AnythingMatcher('name')).is_match(no_name))
 
     def test_not_matches_a_record_without_the_field(self):
         no_name = {'age': 30}

@@ -114,6 +114,7 @@ Wrong values are reported when the filter is built: `TypeError` for the wrong ki
 `ValueError` for an empty value or the wrong number of values.
 
 A filter on a field never matches a record that lacks the field, so `Not(...)` of it does.
+`AnythingMatcher` is the exception: it does not look at the record.
 
 
 ---
