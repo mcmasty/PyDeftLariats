@@ -41,8 +41,8 @@ History
 * Fixed: ``DictMatchers`` with ``HAS_ENTRIES`` raised ``TypeError`` for more
   than one key, value pair when the field held a list of dicts.
 
-Unreleased
-----------
+3.0.0 (2026-12-09)
+------------------
 The matchers were redesigned. This is a breaking change.
 
 * Match values are given when a matcher is built, and every matcher is used

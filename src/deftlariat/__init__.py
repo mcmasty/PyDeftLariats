@@ -4,4 +4,4 @@ from deftlariat.core import *
 
 __author__ = """Tyler McMaster"""
 __email__ = 'spamlover177-github@yahoo.com'
-__version__ = '2.0.0'
+__version__ = '3.0.0'
