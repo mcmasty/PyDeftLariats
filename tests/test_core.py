@@ -1,3 +1,5 @@
+from collections import UserList
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
@@ -5,6 +7,7 @@ from typing import Any
 from unittest import TestCase
 
 from hamcrest import *
+from hamcrest.core.base_matcher import BaseMatcher
 
 import deftlariat
 from deftlariat import (
@@ -106,6 +109,8 @@ class TestEqualTo(TestCase):
         record = {'tags': ['a', 'b']}
 
         self.assertTrue(EqualTo('tags', [['a', 'b'], ['c', 'd']]).is_match(record))
+        self.assertTrue(EqualTo('tags', [UserList(['a', 'b'])]).is_match(record), 'Anything equal to the list counts')
+        self.assertFalse(EqualTo('tags', ['ab', ('a', 'b')]).is_match(record))
         self.assertFalse(EqualTo('tags', [['a'], ['c', 'd']]).is_match(record))
 
     def test_is_key_not_in_data(self):
@@ -588,6 +593,14 @@ class TestDictMatchers(TestCase):
             with self.subTest(value=value):
                 self.assertFalse(DictMatchers('skills', MatcherType.HAS_ENTRY, 'a', 'b').is_match({'skills': value}))
 
+    def test_list_is_not_mistaken_for_a_dict(self):
+        zero_at_zero = DictMatchers('skills', MatcherType.HAS_ENTRY, 0, 0)
+
+        self.assertFalse(zero_at_zero.is_match({'skills': [0]}), 'A list has 0 in it and 0 at index 0')
+        self.assertFalse(zero_at_zero.is_match({'skills': [[0]]}))
+        self.assertTrue(zero_at_zero.is_match({'skills': {0: 0}}))
+        self.assertTrue(zero_at_zero.is_match({'skills': [[0], {0: 0}]}))
+
 
 class TestDictMatchersBoundaryCases(TestCase):
     def test_bad_matcher_type(self):
@@ -740,6 +753,25 @@ class TestMatcherEquality(TestCase):
             DictMatchers('skills', MatcherType.HAS_ENTRY, {'a': 1}),
             DictMatchers('skills', MatcherType.HAS_ENTRIES, {'a': 1}),
         )
+
+    def test_equality_with_a_key_matcher_that_is_not_hashable(self):
+        @dataclass
+        class KeyStartsWith(BaseMatcher):
+            """A dataclass compares by value, so it is not hashable."""
+
+            prefix: str
+
+            def _matches(self, item):
+                return str(item).startswith(self.prefix)
+
+        key = KeyStartsWith('sku')
+        with self.assertRaises(TypeError):
+            hash(key)
+        operator = DictMatchers('skills', MatcherType.HAS_ENTRY, key, 3)
+
+        self.assertTrue(operator.is_match({'skills': {'sku1': 3}}))
+        self.assertEqual(operator, DictMatchers('skills', MatcherType.HAS_ENTRY, key, 3))
+        self.assertNotEqual(operator, DictMatchers('skills', MatcherType.HAS_ENTRY, key, 4))
 
     def test_get_key_val_ignores_the_values(self):
         self.assertEqual(EqualTo('name', 'Ann').get_key_val(), EqualTo('name', 'Bob').get_key_val())

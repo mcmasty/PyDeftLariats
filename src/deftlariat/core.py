@@ -22,7 +22,7 @@ around: ``Not(EqualTo('name', 'Ann'))`` matches a record with no ``name``.
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Hashable, Mapping, Sized
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence, Sized
 from enum import Enum
 from typing import Any, SupportsFloat
 
@@ -39,6 +39,7 @@ from hamcrest import (
     has_entries,
     has_entry,
     has_item,
+    instance_of,
     is_not,
     less_than,
     less_than_or_equal_to,
@@ -263,8 +264,10 @@ class EqualTo(Matcher):
             self.match_values = choices
             self.my_matcher = any_of(*(equal_to(choice) for choice in choices))
             # A field that holds a list is tried item by item, and as a whole
-            # against the choices that are lists themselves.
-            list_choices = [equal_to(choice) for choice in choices if isinstance(choice, list)]
+            # against the choices that are sequences themselves.
+            list_choices = [
+                equal_to(choice) for choice in choices if isinstance(choice, Sequence) and not isinstance(choice, str | bytes)
+            ]
             self._list_field_matcher: HamcrestMatcher[Any] = any_of(has_item(self.my_matcher), *list_choices)
 
     def _repr_args(self) -> list[str]:
@@ -557,7 +560,11 @@ class DictMatchers(Matcher):
         self.match_values = self._entry_sets
 
         self.my_matcher: HamcrestMatcher[Any] = any_of(
-            *(all_of(*(self._entry_matcher(key, value) for key, value in entries)) for entries in self._entry_sets)
+            # Only a dict has entries: a list also answers `0 in it` and `it[0]`
+            *(
+                all_of(instance_of(Mapping), *(self._entry_matcher(key, value) for key, value in entries))
+                for entries in self._entry_sets
+            )
         )
 
     @staticmethod
@@ -609,8 +616,17 @@ class DictMatchers(Matcher):
         Entries are compared as dicts, so their order does not count. Entries
         with a key given twice cannot be a dict and are compared in order.
         """
-        entry_sets = [dict(entries) if len(dict(entries)) == len(entries) else entries for entries in self._entry_sets]
-        return (self.matcher_type, self.match_col_key, entry_sets)
+        return (self.matcher_type, self.match_col_key, [self._unordered(entries) for entries in self._entry_sets])
+
+    @staticmethod
+    def _unordered(entries: _Entries) -> object:
+        """Return the entries as a dict, or as they are when a dict cannot hold them."""
+        try:
+            as_dict = dict(entries)
+        except TypeError:
+            # A PyHamcrest matcher used as a key need not be hashable
+            return entries
+        return as_dict if len(as_dict) == len(entries) else entries
 
     def _repr_args(self) -> list[str]:
         """Return the constructor arguments, as source text, for ``__repr__``."""
