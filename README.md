@@ -57,22 +57,20 @@ Extract specific records from the Coingecko API using PyDeftLariats.
 - `total_holdings` is greater than or equal to `1000`
 - `percentage_of_total_supply` is greater than or equal to `0.1`
 
-how that gets created in code... the Python code for `example-coingecko` fuction is:
+In code, each filter is built with the field it reads and the value it compares with,
+and `AnyOf` combines them. This is the body of the `example-coingecko` command:
 
 ```python
-    ...
-    field_key = 'symbol'
-    filter_one = EqualTo(field_key)
-    target_value = 'OTCMKTS:FRMO'
+from deftlariat import AnyOf, EqualTo, MatcherType, NumberComparer
 
-    filter_two = NumberComparer('total_holdings', MatcherType.GREATER_THAN_EQUAL_TO)
-    filter_three = NumberComparer('percentage_of_total_supply', MatcherType.GREATER_THAN_EQUAL_TO)
-    for x in data:
-        if any([filter_one.is_match(target_value, x),
-                filter_two.is_match(1000, x),
-                filter_three.is_match(0.1, x),
-                ]):
-            click.echo(f"Data Filter hit for record:\n{x}\n\n")
+any_filter = AnyOf(
+    EqualTo('symbol', 'OTCMKTS:FRMO'),
+    NumberComparer('total_holdings', MatcherType.GREATER_THAN_EQUAL_TO, 1000),
+    NumberComparer('percentage_of_total_supply', MatcherType.GREATER_THAN_EQUAL_TO, 0.1),
+)
+for x in data:
+    if any_filter.is_match(x):
+        click.echo(f"Data Filter hit for record:\n{x}\n\n")
 ```
 
 Running from the command line:
@@ -84,13 +82,38 @@ curl 'https://api.coingecko.com/api/v3/companies/public_treasury/bitcoin' |  jq 
 
 
 
-Comparers:    
-- EqualTo  
-- TextComparer  
-- NumberComparer  
-- Exists  
-- Anything  
-- Nothing  
+## Filters
+
+Every filter has one method, `is_match(data_record)`, which returns `True` or `False`.
+A filter is built once, with the values it compares with, and then used on any number of records.
+
+| Filter | Matches a record when |
+|---|---|
+| `EqualTo(key, value)` | the field equals the value, or any one of a list of values |
+| `TextComparer(key, matcher_type, text)` | the field, as text, starts with, contains or equals the text |
+| `NumberComparer(key, matcher_type, number)` | the field is greater than, less than or close to the number |
+| `ExistsMatchers(key, matcher_type)` | the field is None, or None or empty, or the reverse |
+| `DictMatchers(key, matcher_type, ...)` | the field, a dict or a list of dicts, holds the entries |
+| `AnythingMatcher(key)`, `NothingMatcher(key)` | always, never |
+| `AnyOf(...)`, `AllOf(...)`, `Not(...)` | any, all or none of the filters inside match |
+
+```python
+from deftlariat import AllOf, DictMatchers, ExistsMatchers, MatcherType, Not, TextComparer
+
+wanted = AllOf(
+    TextComparer('name', MatcherType.STARTS_WITH, ['Micro', 'Mogo']),
+    DictMatchers('listing', MatcherType.HAS_ENTRY, 'country', 'CA'),
+    Not(ExistsMatchers('notes', MatcherType.NONE_OR_EMPTY)),
+)
+
+wanted.is_match({'name': 'Mogo Inc.', 'listing': {'country': 'CA'}, 'notes': 'fintech'})  # True
+wanted.is_match({'name': 'Mogo Inc.', 'listing': {'country': 'US'}, 'notes': 'fintech'})  # False
+```
+
+Wrong values are reported when the filter is built: `TypeError` for the wrong kind of value,
+`ValueError` for an empty value or the wrong number of values.
+
+A filter on a field never matches a record that lacks the field, so `Not(...)` of it does.
 
 
 ---
