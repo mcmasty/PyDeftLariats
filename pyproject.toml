@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "PyDeftLariats"
-version = "1.2.11"
+dynamic = ["version"]
 description = "Using PyHamcrest to build a collection of data filters."
-readme = "README.rst"
+readme = "README.md"
 license = { text = "GNU General Public License v3" }
 authors = [
-    { name = "Tyler McMaster", email = "mcmasty@yahoo.com" }
+    { name = "Tyler McMaster", email = "spamlover177-github@yahoo.com" }
 ]
 keywords = ["hamcrest", "matchers", "data", "filters"]
 classifiers = [
@@ -18,29 +18,15 @@ classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "click~=8.2.1",
-    "alabaster>=1.0.0",
-    "PyHamcrest~=2.1.0",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pip==25.1.1",
-    "bump-my-version~=1.2.4",
-    "wheel==0.37.1",
-    "watchdog==2.1.9",
-    "tox==4.26.0",
-    "coverage==7.8.2",
-    "Sphinx==8.2.3",
-    "twine==6.1.0",
-    "sphinxcontrib-mermaid==1.0.0",
-    "ruff==0.11.11",
-    "myst_parser==4.0.1",
+    "click>=8.2",
+    "PyHamcrest>=2.1",
 ]
 
 [project.scripts]
@@ -48,20 +34,121 @@ deft = "deftlariat.scripts.cli:deft_cli"
 
 [project.urls]
 Homepage = "https://github.com/mcmasty/PyDeftLariats"
+Documentation = "https://pydeftlariats.readthedocs.io/"
+Issues = "https://github.com/mcmasty/PyDeftLariats/issues"
+Changelog = "https://github.com/mcmasty/PyDeftLariats/blob/master/HISTORY.rst"
+
+[tool.hatch.version]
+# Single source of truth for the version; bump-my-version edits this file.
+path = "src/deftlariat/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/deftlariat"]
 
+[tool.hatch.build.targets.sdist]
+# Source, tests and the documents a user of the sdist needs; not CI config,
+# the lock file or the docs build.
+include = [
+    "/src/deftlariat",
+    "/tests",
+    "/README.md",
+    "/LICENSE",
+    "/AUTHORS.rst",
+    "/CONTRIBUTING.rst",
+    "/HISTORY.rst",
+]
+
+[dependency-groups]
+dev = [
+    # Quality tools are pinned exactly: an upgrade can move the ratchet
+    # baseline, so it must be a deliberate change.
+    "ruff==0.17.6",
+    "pyrefly==1.5.3",
+    "coverage==7.18.0",
+    "bump-my-version>=1.8",
+    "twine>=7.0",
+    # docs
+    "Sphinx>=9.0",
+    "alabaster>=1.0.0",
+    "sphinxcontrib-mermaid>=2.1",
+    "myst-parser>=5.2",
+    "watchdog>=7.1",
+]
+
+# --------------------------------------------------------------------------
+# Quality ratchet
+#
+# Every check below passes on the code as it is today and fails on any new
+# issue. Existing issues are recorded one by one, never by switching a rule
+# off:
+#   - ruff:     a `# noqa: <RULE>` comment on each existing violation. Find
+#               them with `git grep -n "noqa:"`. Fix the code and delete the
+#               comment; a comment that no longer suppresses anything fails
+#               the check (RUF100). The few that remain are by design:
+#               ARG002 and ANN401 where a matcher takes arbitrary or unused
+#               arguments, and the complexity of DictMatchers.is_match.
+#   - pyrefly:  pyrefly-baseline.json. Fix errors, then `make pyrefly-baseline`.
+#   - coverage: `fail_under` below. Raise it when coverage goes up.
+# Do not add a `# noqa`, a baseline entry or an `ignore` line to get new code
+# through. Run everything with `make check`; CI runs the same command.
+# --------------------------------------------------------------------------
+
 [tool.ruff]
-# Exclude the same directories as in your flake8 config
-exclude = ["docs"]
-# Line length - you can adjust this based on your preference
+exclude = ["docs", "*.md"]
 line-length = 127
+# The oldest Python we support, not the newest one we test on.
+target-version = "py312"
+
+[tool.ruff.format]
+# Single quotes match the existing code, and .bumpversion.toml searches for
+# `__version__ = '...'` with single quotes.
+quote-style = "single"
 
 [tool.ruff.lint]
-# Enable flake8-equivalent rules
-select = ["E", "F"]
-# Allow autofix for all enabled rules (when using `ruff --fix`)
+select = ["ALL"]
 fixable = ["ALL"]
-# Allow unused variables when underscore-prefixed
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+ignore = [
+    # --- Permanent: conflicts or not wanted here --------------------------
+    "COM812", # conflicts with the formatter
+    "D203",   # conflicts with D211
+    "D213",   # conflicts with D212
+    "CPY001", # no per-file copyright headers
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    # --- Permanent: tests are unittest.TestCase with PyHamcrest -----------
+    "S101",   # assert is fine in tests
+    "PT009",  # unittest-style assertions
+    "PT027",  # unittest-style assertRaises
+    "F403",   # `from hamcrest import *` is the PyHamcrest idiom
+    "F405",
+    "FBT003", # equal_to(True) / equal_to(False)
+    "D",      # no docstring rules for tests
+    "ANN",    # no annotation rules for tests
+]
+"src/deftlariat/__init__.py" = [
+    "F403", # the package re-exports core with a star import (public API)
+]
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+
+[tool.pyrefly]
+project-includes = ["src", "tests"]
+search-path = ["src"]
+python-version = "3.12"
+# Known type errors. Only errors missing from this file fail the check.
+# Regenerate with `make pyrefly-baseline` after fixing some.
+baseline = "pyrefly-baseline.json"
+
+[tool.coverage.run]
+source = ["deftlariat"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# Ratchet: raise this when coverage goes up, never lower it.
+precision = 2
+fail_under = 99.2

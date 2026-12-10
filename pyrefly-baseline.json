@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "column": 9,
+      "path": "src/deftlariat/core.py",
+      "name": "bad-override",
+      "concise_description": "Class member `ExistsMatchers.is_match` overrides parent class `Matcher` in an inconsistent manner",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "src/deftlariat/core.py",
+      "name": "bad-override",
+      "concise_description": "Class member `DictMatchers.is_match` overrides parent class `Matcher` in an inconsistent manner",
+      "severity": "error"
+    }
+  ]
+}

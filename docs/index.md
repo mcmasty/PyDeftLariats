@@ -1,18 +1,14 @@
-# Deft Lariats  (Data Filters)
+# Deft Lariats (Data Filters)
 
-
-# Some tihng here  
-***  
 ```{include} ../README.md
 :relative-images:
+:start-after: <!-- docs-start -->
 ```
 
-# and Tble here
 ```{toctree}
 :caption: 'Contents:'
 :maxdepth: 2
 
-readme
 installation
 usage
 modules
@@ -21,9 +17,7 @@ authors
 history
 ```
 
-
-
-# Indices and tables
+## Indices and tables
 
 - {ref}`genindex`
 - {ref}`modindex`

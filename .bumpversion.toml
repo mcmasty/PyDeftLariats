@@ -1,11 +1,9 @@
 [tool.bumpversion]
-current_version = "1.2.12"
+current_version = "2.0.0"
 commit = true
 tag = true
 
-[[tool.bumpversion.files]]
-filename = "VERSION"
-
+# The only place the version is written. pyproject.toml reads it from here.
 [[tool.bumpversion.files]]
 filename = "src/deftlariat/__init__.py"
 search = "__version__ = '{current_version}'"

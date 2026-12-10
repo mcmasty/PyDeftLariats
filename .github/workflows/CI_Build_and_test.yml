@@ -1,30 +1,48 @@
 name: Python package
 
-on: [push]
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-
+  quality:
+    # The ratchet: lint, format, types and coverage. See pyproject.toml.
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
       - name: Install dependencies
-        run: uv sync --all-extras
-      - name: Lint with ruff
+        run: uv sync --locked --python 3.15
+      - name: Run every quality gate
+        run: make check
+      - name: Build the docs (warnings are errors)
+        run: make docs-build
+      - name: Build the package and check its metadata
         run: |
-          # stop the build if there are Python syntax errors or undefined names
-          uv run ruff check . --select=E9,F63,F7,F82
-          # exit-zero treats all errors as warnings
-          uv run ruff check . --exit-zero
+          uv build
+          uv run twine check --strict dist/*
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --no-dev --python ${{ matrix.python-version }}
       - name: Test with unittest
-        run: uv run python -m unittest discover -s ./tests
+        run: uv run --no-dev python -m unittest discover -s ./tests

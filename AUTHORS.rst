@@ -5,7 +5,7 @@ Credits
 Development Lead
 ----------------
 
-* Tyler McMaster <mcmasty@yahoo.com>
+* Tyler McMaster <spamlover177-github@yahoo.com>
 
 Contributors
 ------------

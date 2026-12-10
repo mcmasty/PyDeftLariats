@@ -23,7 +23,7 @@ The sources for Python Deft Lariats can be downloaded from the [Github repo].
 You can either clone the public repository:
 
 ```console
-$ git clone git://github.com/mcmasty/PyDeftLariats
+$ git clone https://github.com/mcmasty/PyDeftLariats.git
 ```
 
 Or download the [tarball]:
@@ -35,10 +35,10 @@ $ curl -OJL https://github.com/mcmasty/PyDeftLariats/tarball/master
 Once you have a copy of the source, you can install it with:
 
 ```console
-$ python setup.py install
+$ pip install .
 ```
 
 [github repo]: https://github.com/mcmasty/PyDeftLariats
 [pip]: https://pip.pypa.io
 [python installation guide]: http://docs.python-guide.org/en/latest/starting/installation/
-[tarball]: https://github.com/mcmasty/src/tarball/master
+[tarball]: https://github.com/mcmasty/PyDeftLariats/tarball/master
