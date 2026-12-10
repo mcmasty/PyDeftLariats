@@ -6,7 +6,7 @@ from typing import TextIO
 
 import click
 
-from deftlariat import EqualTo, MatcherType, NumberComparer, __version__
+from deftlariat import AnyOf, EqualTo, MatcherType, NumberComparer, __version__
 
 
 @click.group(no_args_is_help=True)
@@ -55,18 +55,11 @@ def example_coingecko(data_file: TextIO) -> None:
             click.echo(f'Error parsing JSON: {e}')
             return
 
-    field_key = 'symbol'
-    filter_one = EqualTo(field_key)
-    target_value = 'OTCMKTS:FRMO'
-
-    filter_two = NumberComparer('total_holdings', MatcherType.GREATER_THAN_EQUAL_TO)
-    filter_three = NumberComparer('percentage_of_total_supply', MatcherType.GREATER_THAN_EQUAL_TO)
+    any_filter = AnyOf(
+        EqualTo('symbol', 'OTCMKTS:FRMO'),
+        NumberComparer('total_holdings', MatcherType.GREATER_THAN_EQUAL_TO, 1000),
+        NumberComparer('percentage_of_total_supply', MatcherType.GREATER_THAN_EQUAL_TO, 0.1),
+    )
     for x in data:
-        if any(
-            [
-                filter_one.is_match(target_value, x),
-                filter_two.is_match(1000, x),
-                filter_three.is_match(0.1, x),
-            ]
-        ):
+        if any_filter.is_match(x):
             click.echo(f'Data Filter hit for record:\n{x}\n\n')

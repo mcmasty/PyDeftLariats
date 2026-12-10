@@ -1,19 +1,34 @@
 """Data filters built on PyHamcrest matchers.
 
-Each matcher is bound to one field of a data record (the "match key") and
-answers a single question: does that field of this record match these values?
+A data filter answers one question about a data record: does it match? The
+question is fixed when the filter is built, so every filter is used the same
+way::
+
+    is_big = NumberComparer('total_holdings', MatcherType.GREATER_THAN_EQUAL_TO, 1000)
+    is_big.is_match({'total_holdings': 18})  # False
+
+Matchers are filters bound to one field of the record (the "match key").
+``AnyOf``, ``AllOf`` and ``Not`` combine filters into bigger ones.
+
+Wrong match values are reported when the filter is built, not when it is
+used: ``TypeError`` for a value of the wrong kind, ``ValueError`` for an empty
+value or the wrong number of values, and ``NotImplementedError`` for a
+``MatcherType`` the class does not support.
+
+A matcher never matches a record that lacks its field; ``AnythingMatcher``,
+which does not look at the record, is the one exception. ``Not`` turns that
+around: ``Not(EqualTo('name', 'Ann'))`` matches a record with no ``name``.
 """
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Hashable, Mapping, Sized
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence, Sized
 from enum import Enum
-from typing import Any
+from typing import Any, SupportsFloat
 
 from hamcrest import (
     all_of,
     any_of,
-    anything,
     close_to,
     contains_string,
     equal_to,
@@ -24,6 +39,7 @@ from hamcrest import (
     has_entries,
     has_entry,
     has_item,
+    instance_of,
     is_not,
     less_than,
     less_than_or_equal_to,
@@ -31,14 +47,36 @@ from hamcrest import (
     none,
     not_none,
     starts_with,
-    string_contains_in_order,
 )
+from hamcrest.core.base_matcher import BaseMatcher
+from hamcrest.core.description import Description
+from hamcrest.core.matcher import Matcher as HamcrestMatcher
 
-# A data record. Most matchers look their field up in it by key.
+__all__ = [
+    'AllOf',
+    'AnyOf',
+    'AnythingMatcher',
+    'DataFilter',
+    'DataRecord',
+    'DictMatchers',
+    'EqualTo',
+    'ExistsMatchers',
+    'Matcher',
+    'MatcherType',
+    'Not',
+    'NothingMatcher',
+    'NumberComparer',
+    'TextComparer',
+]
+
+# A data record. Matchers look their field up in it by key.
 type DataRecord = Mapping[Any, Any]
 
-# A HAS_ENTRY match takes one key and one value.
-_HAS_ENTRY_VALUE_COUNT = 2
+# The entries one dict must hold: (key, value) pairs.
+type _Entries = tuple[tuple[object, object], ...]
+
+# A (key, value) pair, and a (number, delta) pair.
+_PAIR = 2
 
 
 class MatcherType(Enum):
@@ -65,23 +103,61 @@ class MatcherType(Enum):
     HAS_ENTRIES = 'HasEntries'
 
 
-def pull_val[T](x: T) -> T:
-    """Return the single value unpacked from a one-item list with ``*``."""
-    return x
+def _choices(match_values: object) -> tuple[object, ...] | frozenset[object] | None:
+    """Return a copy of an "any one of these" collection, or None for a single value.
+
+    A list, a tuple, a set and a frozenset are collections of choices. Anything
+    else, a str, bytes or dict included, is one value.
+    """
+    if isinstance(match_values, list | tuple):
+        return tuple(match_values)
+    if isinstance(match_values, set | frozenset):
+        return frozenset(match_values)
+    return None
 
 
-class Matcher(ABC):
-    """Base class of every matcher: one comparison on one field of a record."""
+def _reject_empty(match_values: object, what: str) -> None:
+    """Raise ValueError for an empty string or an empty collection."""
+    if isinstance(match_values, Sized) and len(match_values) == 0:
+        msg = f'Cannot use {what} to check for an empty value. Use None or Not_None.'
+        raise ValueError(msg)
+
+
+def _reject_unsupported(matcher_type: MatcherType, supported: Collection[MatcherType]) -> None:
+    """Raise NotImplementedError for a matcher type the class does not support."""
+    if matcher_type not in supported:
+        msg = f'Matcher for {matcher_type} not implemented'
+        raise NotImplementedError(msg)
+
+
+def _require_filter(a_filter: object) -> None:
+    """Raise TypeError for anything that is not a DataFilter."""
+    if not isinstance(a_filter, DataFilter):
+        msg = f'Expected a DataFilter, got {a_filter!r}'
+        raise TypeError(msg)
+
+
+class DataFilter(ABC):
+    """Anything that can say whether a data record matches."""
+
+    @abstractmethod
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether ``data_record`` matches."""
+
+
+class Matcher(DataFilter):
+    """Base class of the matchers: one comparison on one field of a record.
+
+    ``match_values`` holds the values the matcher was built with, or None for
+    a matcher that takes none.
+    """
 
     def __init__(self, match_col_key: Hashable) -> None:
         """Bind the matcher to the record field named ``match_col_key``."""
         self.matcher_type = MatcherType.NOTHING
         self.match_col_key = match_col_key
+        self.match_values: object = None
         self.my_logger = logging.getLogger('matching')
-
-    @abstractmethod
-    def is_match(self, match_values: Any, data_record: Any) -> bool:  # noqa: ANN401
-        """Return whether the field of ``data_record`` matches ``match_values``."""
 
     def validate_key_exists(self, data_record: DataRecord) -> bool:
         """Validate match-key-column exists in data record."""
@@ -95,25 +171,41 @@ class Matcher(ABC):
         return True
 
     def get_key_val(self) -> frozenset[Hashable]:
-        """Generate a value suitable for hashing, dictionary key."""
+        """Return the matcher type and match key as one hashable value.
+
+        It does not tell apart two matchers that differ only in their match
+        values. The matchers themselves are hashable and do.
+        """
         return frozenset((self.matcher_type.value, self.match_col_key))
 
+    def _repr_args(self) -> list[str]:
+        """Return the constructor arguments, as source text, for ``__repr__``."""
+        return [repr(self.match_col_key)]
+
+    def _identity(self) -> tuple[object, ...]:
+        """Return what two matchers of one class must share to be equal."""
+        return (self.matcher_type, self.match_col_key, self.match_values)
+
     def __repr__(self) -> str:
-        """Return the class name, matcher type and match key."""
-        return f'{self.__class__.__name__}({self.matcher_type!r}, {self.match_col_key!r})'
+        """Return the call that builds this matcher."""
+        return f'{self.__class__.__name__}({", ".join(self._repr_args())})'
 
     def __str__(self) -> str:
         """Describe the matcher in a sentence."""
         return f'Matcher for {self.matcher_type.value!r} matching on field {self.match_col_key!r}'
 
     def __eq__(self, other: object) -> bool:
-        """Matchers are equal when class, matcher type and match key agree."""
+        """Compare class, matcher type, match key and match values."""
         if isinstance(other, Matcher) and other.__class__ is self.__class__:
-            return (self.matcher_type, self.match_col_key) == (other.matcher_type, other.match_col_key)
+            return self._identity() == other._identity()
         return NotImplemented
 
     def __hash__(self) -> int:
-        """Hash on class, matcher type and match key, in line with ``__eq__``."""
+        """Hash on class, matcher type and match key.
+
+        The match values are left out because they need not be hashable. Equal
+        matchers still hash alike.
+        """
         return hash((self.__class__, self.matcher_type, self.match_col_key))
 
 
@@ -123,11 +215,10 @@ class NothingMatcher(Matcher):
     def __init__(self, match_col_key: Hashable) -> None:
         """Bind the matcher to the record field named ``match_col_key``."""
         super().__init__(match_col_key)
-        self.match_col_key = match_col_key
         self.matcher_type = MatcherType.NOTHING
 
-    def is_match(self, match_values: object, data_record: object) -> bool:  # noqa: ARG002
-        """Return False, whatever the arguments."""
+    def is_match(self, data_record: object) -> bool:  # noqa: ARG002
+        """Return False, whatever the record."""
         self.my_logger.info('No Matcher set, defaults to Nothing Matcher. Always False.')
         return False
 
@@ -138,196 +229,265 @@ class AnythingMatcher(Matcher):
     def __init__(self, match_col_key: Hashable) -> None:
         """Bind the matcher to the record field named ``match_col_key``."""
         super().__init__(match_col_key)
-        self.match_col_key = match_col_key
         self.matcher_type = MatcherType.ANYTHING
-        self.my_matcher = anything(f'Anything for {match_col_key}')
 
-    def is_match(self, match_values: object, data_record: object) -> bool:  # noqa: ARG002
+    def is_match(self, data_record: object) -> bool:  # noqa: ARG002
         """Return True, whatever the record."""
-        return match_equality(self.my_matcher) == data_record
+        return True
 
 
 class EqualTo(Matcher):
-    """Equal To matching style. Values are compared as they are, with no casting."""
+    """Check that the field equals a value. Values are compared as they are, with no casting."""
 
-    def __init__(self, match_col_key: Hashable) -> None:
-        """Bind the matcher to the record field named ``match_col_key``."""
-        super().__init__(match_col_key)
-        self.match_col_key = match_col_key
-        self.matcher_type = MatcherType.EQUAL_TO
+    def __init__(self, match_col_key: Hashable, match_values: object) -> None:
+        """Bind the matcher to a field and to the value, or values, it must equal.
 
-    def is_match(self, match_values: Sized, data_record: DataRecord) -> bool:
-        """Return whether the field equals ``match_values``.
-
-        ``match_values`` must have a length: a string, a list, a tuple and so
-        on. Wrap a number or a bool in a list.
-
-        - A list of values: the field may equal any one of them. When the
-          field itself holds a list, any item of it may equal any one of them.
+        - A list, tuple, set or frozenset: the field may equal any one of the
+          values. When the field itself holds a list, the list as a whole or
+          any item of it may equal any one of them.
         - Anything else: the field must equal it as a whole.
 
-        Raises NotImplementedError when ``match_values`` is empty.
+        Raises ValueError when ``match_values`` is an empty string or an empty
+        collection.
         """
+        super().__init__(match_col_key)
+        self.matcher_type = MatcherType.EQUAL_TO
+        _reject_empty(match_values, 'Equal To')
+
+        choices = _choices(match_values)
+        self._any_of = choices is not None
+        self.my_matcher: HamcrestMatcher[Any]
+        if choices is None:
+            self.match_values = match_values
+            self.my_matcher = equal_to(match_values)
+        else:
+            self.match_values = choices
+            self.my_matcher = any_of(*(equal_to(choice) for choice in choices))
+            # A field that holds a list is tried item by item, and as a whole
+            # against the choices that are sequences themselves.
+            list_choices = [
+                equal_to(choice) for choice in choices if isinstance(choice, Sequence) and not isinstance(choice, str | bytes)
+            ]
+            self._list_field_matcher: HamcrestMatcher[Any] = any_of(has_item(self.my_matcher), *list_choices)
+
+    def _repr_args(self) -> list[str]:
+        """Return the constructor arguments, as source text, for ``__repr__``."""
+        return [repr(self.match_col_key), repr(self.match_values)]
+
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether the field equals the value, or one of the values."""
         if not self.validate_key_exists(data_record):
             return False
 
-        if len(match_values) == 0:
-            self.my_logger.warning('No Match Values provided, raising Error')
-            msg = 'Cannot use Equal To to check for empty string. Use None or Not_None.'
-            raise NotImplementedError(msg)
+        field = data_record[self.match_col_key]
+        if self._any_of and isinstance(field, list):
+            return match_equality(self._list_field_matcher) == field
+        return match_equality(self.my_matcher) == field
 
-        if isinstance(match_values, list):
-            if len(match_values) == 1 and not isinstance(data_record[self.match_col_key], list):
-                q_match_values = pull_val(*match_values)
-                return match_equality(equal_to(q_match_values)) == data_record[self.match_col_key]
 
-            # has_item will iterate a sequence ...
-            if isinstance(data_record[self.match_col_key], list):
-                check_list = [
-                    match_equality(has_item(equal_to(dr))) == list(match_values) for dr in data_record[self.match_col_key]
-                ]
-                return any(check_list)
-            return match_equality(has_item(equal_to(data_record[self.match_col_key]))) == list(match_values)
-        return match_equality(equal_to(match_values)) == data_record[self.match_col_key]
+class _ContainsInOrder(BaseMatcher[str]):
+    """Match text that contains every one of ``texts``, each after the end of the one before.
+
+    PyHamcrest's ``string_contains_in_order`` lets one occurrence count twice:
+    it finds ``'id', 'id'`` in ``'id'``. This does not.
+    """
+
+    def __init__(self, texts: tuple[str, ...]) -> None:
+        """Remember the texts to look for, in order."""
+        self.texts = texts
+
+    def _matches(self, item: str) -> bool:
+        start = 0
+        for text in self.texts:
+            found = item.find(text, start)
+            if found < 0:
+                return False
+            start = found + len(text)
+        return True
+
+    def describe_to(self, description: Description) -> None:
+        """Describe the matcher for a PyHamcrest mismatch message."""
+        description.append_text('a string containing, in order, ').append_text(', '.join(map(repr, self.texts)))
+
+
+# The comparisons where any one of several values may match.
+_TEXT_MATCHERS: dict[MatcherType, Callable[[str], HamcrestMatcher[str]]] = {
+    MatcherType.STARTS_WITH: starts_with,
+    MatcherType.CONTAINS_STRING: contains_string,
+    MatcherType.EQUAL_TO_IGNORE_CASE: equal_to_ignoring_case,
+    MatcherType.EQUAL_TO_IGNORE_WHITESPACE: equal_to_ignoring_whitespace,
+}
+_TEXT_MATCHER_TYPES = {*_TEXT_MATCHERS, MatcherType.CONTAINS_STRING_IN_ORDER}
 
 
 class TextComparer(Matcher):
     """Compare the field, cast to ``str``, with text."""
 
-    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType) -> None:
-        """Bind the matcher to a field and pick one of the text comparisons."""
+    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType, match_values: object) -> None:
+        """Bind the matcher to a field, one of the text comparisons and the text.
+
+        ``match_values`` is one value, or a list, tuple, set or frozenset of
+        values. Every value is cast to ``str``, and ``match_values`` holds the
+        result.
+
+        - CONTAINS_STRING_IN_ORDER: the field must contain every value, in the
+          order given, each one after the end of the one before. A set has no
+          order and raises TypeError.
+        - The other comparisons: any one of the values may match.
+
+        Raises ValueError when ``match_values`` is an empty string or an empty
+        collection.
+        """
         super().__init__(match_col_key)
-        self.match_col_key = match_col_key
+        _reject_unsupported(matcher_type, _TEXT_MATCHER_TYPES)
+        self.matcher_type = matcher_type
+        _reject_empty(match_values, matcher_type.value)
 
-        if matcher_type == MatcherType.STARTS_WITH:
-            self.matcher_type = MatcherType.STARTS_WITH
-            self.my_matcher = starts_with
-
-        elif matcher_type == MatcherType.CONTAINS_STRING:
-            self.matcher_type = MatcherType.CONTAINS_STRING
-            self.my_matcher = contains_string
-
-        elif matcher_type == MatcherType.CONTAINS_STRING_IN_ORDER:
-            self.matcher_type = MatcherType.CONTAINS_STRING_IN_ORDER
-            self.my_matcher = string_contains_in_order
-
-        elif matcher_type == MatcherType.EQUAL_TO_IGNORE_CASE:
-            self.matcher_type = MatcherType.EQUAL_TO_IGNORE_CASE
-            self.my_matcher = equal_to_ignoring_case
-
-        elif matcher_type == MatcherType.EQUAL_TO_IGNORE_WHITESPACE:
-            self.matcher_type = MatcherType.EQUAL_TO_IGNORE_WHITESPACE
-            self.my_matcher = equal_to_ignoring_whitespace
-
+        choices = _choices(match_values)
+        texts: tuple[str, ...] | frozenset[str]
+        if choices is None:
+            self.match_values = str(match_values)
+            texts = (self.match_values,)
         else:
-            msg = f'Matcher for {matcher_type} not implemented'
-            raise NotImplementedError(msg)
+            as_text = (str(choice) for choice in choices)
+            texts = frozenset(as_text) if isinstance(choices, frozenset) else tuple(as_text)
+            self.match_values = texts
 
-    def is_match(self, match_values: str | list[str], data_record: DataRecord) -> bool:
-        """Return whether the field's text matches the value, or any one of a list of values."""
+        self.my_matcher: HamcrestMatcher[Any]
+        if matcher_type == MatcherType.CONTAINS_STRING_IN_ORDER:
+            if isinstance(texts, frozenset):
+                msg = 'CONTAINS_STRING_IN_ORDER needs an ordered list or tuple, not a set'
+                raise TypeError(msg)
+            self.my_matcher = _ContainsInOrder(texts)
+        else:
+            self.my_matcher = any_of(*(_TEXT_MATCHERS[matcher_type](text) for text in texts))
+
+    def _repr_args(self) -> list[str]:
+        """Return the constructor arguments, as source text, for ``__repr__``."""
+        return [repr(self.match_col_key), str(self.matcher_type), repr(self.match_values)]
+
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether the field's text matches."""
         if not self.validate_key_exists(data_record):
             return False
+        return match_equality(self.my_matcher) == str(data_record[self.match_col_key])
 
-        if len(match_values) == 0:
-            self.my_logger.warning('No Match Values provided, raising Error')
-            msg = f'Cannot use {self.matcher_type.value} to check for empty string. Use None or Not_None.'
-            raise NotImplementedError(msg)
 
-        if isinstance(match_values, list):
-            if len(match_values) == 1:
-                q_match_values = pull_val(*match_values)
-                return match_equality(self.my_matcher(q_match_values)) == str(data_record[self.match_col_key])
-            matches_list = [
-                q for q in match_values if match_equality(self.my_matcher(q)) == str(data_record[self.match_col_key])
-            ]
-            return len(matches_list) > 0
-        return match_equality(self.my_matcher(match_values)) == str(data_record[self.match_col_key])
+_NUMBER_MATCHERS: dict[MatcherType, Callable[..., HamcrestMatcher[Any]]] = {
+    MatcherType.GREATER_THAN: greater_than,
+    MatcherType.GREATER_THAN_EQUAL_TO: greater_than_or_equal_to,
+    MatcherType.LESS_THAN: less_than,
+    MatcherType.LESS_THAN_EQUAL_TO: less_than_or_equal_to,
+    MatcherType.CLOSE_TO: close_to,
+}
 
 
 class NumberComparer(Matcher):
     """Compare the field with a number."""
 
-    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType, convert_none_to: object = None) -> None:
-        """Bind the matcher to a field and pick one of the number comparisons.
+    def __init__(
+        self,
+        match_col_key: Hashable,
+        matcher_type: MatcherType,
+        match_values: object,
+        convert_none_to: object = None,
+    ) -> None:
+        """Bind the matcher to a field, one of the number comparisons and the number.
+
+        ``match_values`` is a number, or a one-item list or tuple that holds
+        it. The ordering comparisons also take other things that can be
+        ordered against the field, a date for example, but not text, None or
+        a collection. For CLOSE_TO it is a ``(number, delta)`` pair, as a list or tuple,
+        or a one-item list or tuple that holds that pair.
 
         A field that holds None is compared as ``convert_none_to`` when that is given.
+
+        Raises ValueError for an empty value or the wrong number of values,
+        and TypeError for a value that is not a number: text, None or a
+        collection, and for CLOSE_TO anything but a pair of real numbers.
         """
         super().__init__(match_col_key)
-        self.match_col_key = match_col_key
-        self.replacement_val = None
-        self.my_matcher: Callable[..., Any]
-        if convert_none_to is None:
-            self.convert_none = False
+        _reject_unsupported(matcher_type, _NUMBER_MATCHERS)
+        self.matcher_type = matcher_type
+        self.convert_none = convert_none_to is not None
+        self.replacement_val = convert_none_to
+        _reject_empty(match_values, 'NumberComparer')
+
+        self.my_matcher: HamcrestMatcher[Any]
+        if matcher_type == MatcherType.CLOSE_TO:
+            number, delta = self._number_and_delta(match_values)
+            self.match_values = (number, delta)
+            self.my_matcher = close_to(number, delta)
         else:
-            self.convert_none = True
-            self.replacement_val = convert_none_to
+            self.match_values = self._one_number(match_values)
+            self.my_matcher = _NUMBER_MATCHERS[matcher_type](self.match_values)
 
-        if matcher_type == MatcherType.GREATER_THAN:
-            self.matcher_type = MatcherType.GREATER_THAN
-            self.my_matcher = greater_than
+    @staticmethod
+    def _one_number(match_values: object) -> object:
+        """Return the number, unwrapped from a one-item list or tuple."""
+        if isinstance(match_values, list | tuple):
+            if len(match_values) != 1:
+                msg = f'NumberComparer compares with one number, not {len(match_values)}'
+                raise ValueError(msg)
+            match_values = match_values[0]
+        if match_values is None or isinstance(match_values, str | bytes | Collection):
+            msg = f'NumberComparer compares with a number, got {match_values!r}'
+            raise TypeError(msg)
+        return match_values
 
-        elif matcher_type == MatcherType.GREATER_THAN_EQUAL_TO:
-            self.matcher_type = MatcherType.GREATER_THAN_EQUAL_TO
-            self.my_matcher = greater_than_or_equal_to
+    @staticmethod
+    def _number_and_delta(match_values: object) -> tuple[Any, Any]:
+        """Return the (number, delta) pair, unwrapped from a one-item list or tuple."""
+        if isinstance(match_values, list | tuple) and len(match_values) == 1 and isinstance(match_values[0], list | tuple):
+            match_values = match_values[0]
+        if not isinstance(match_values, list | tuple):
+            msg = 'CLOSE_TO needs a (number, delta) pair'
+            raise TypeError(msg)
+        if len(match_values) != _PAIR:
+            msg = f'CLOSE_TO needs a (number, delta) pair, not {len(match_values)} values'
+            raise ValueError(msg)
+        for value in match_values:
+            # Decimal and Fraction are fine; str, None and complex are not
+            if isinstance(value, str | bytes) or not isinstance(value, SupportsFloat):
+                msg = f'CLOSE_TO needs a (number, delta) pair of real numbers, got {value!r}'
+                raise TypeError(msg)
+        return (match_values[0], match_values[1])
 
-        elif matcher_type == MatcherType.LESS_THAN:
-            self.matcher_type = MatcherType.LESS_THAN
-            self.my_matcher = less_than
+    def _repr_args(self) -> list[str]:
+        """Return the constructor arguments, as source text, for ``__repr__``."""
+        args = [repr(self.match_col_key), str(self.matcher_type), repr(self.match_values)]
+        if self.convert_none:
+            args.append(f'convert_none_to={self.replacement_val!r}')
+        return args
 
-        elif matcher_type == MatcherType.LESS_THAN_EQUAL_TO:
-            self.matcher_type = MatcherType.LESS_THAN_EQUAL_TO
-            self.my_matcher = less_than_or_equal_to
-
-        elif matcher_type == MatcherType.CLOSE_TO:
-            self.matcher_type = MatcherType.CLOSE_TO
-            self.my_matcher = close_to
-        else:
-            msg = f'Matcher for {matcher_type} not implemented'
-            raise NotImplementedError(msg)
+    def _identity(self) -> tuple[object, ...]:
+        """Return what two matchers of one class must share to be equal."""
+        return (*super()._identity(), self.replacement_val)
 
     def get_record_value(self, data_record: DataRecord) -> object:
         """Return the field's value, or the replacement value when it is None and one was set."""
         if self.convert_none and data_record[self.match_col_key] is None:
-            return_val = self.replacement_val
-        else:
-            return_val = data_record[self.match_col_key]
-        return return_val
+            return self.replacement_val
+        return data_record[self.match_col_key]
 
-    def is_match(self, match_values: Any, data_record: DataRecord) -> bool:  # noqa: ANN401
-        """Return whether the field compares true with the number.
-
-        ``match_values`` is a number or a one-item list that holds it. For
-        CLOSE_TO it is a ``(number, delta)`` tuple, or a one-item list that
-        holds that tuple.
-
-        Raises NotImplementedError for an empty list or a list of several items.
-        """
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether the field compares true with the number."""
         if not self.validate_key_exists(data_record):
             return False
+        return match_equality(self.my_matcher) == self.get_record_value(data_record)
 
-        if isinstance(match_values, list):
-            if len(match_values) == 0:
-                self.my_logger.warning('No Match Values provided, raising Error')
-                cls_name = self.__class__.__name__
-                msg = f'Cannot use {cls_name} to check for empty string. Use None or Not_None.'
-                raise NotImplementedError(msg)
-            if len(match_values) == 1:
-                q_match_values = pull_val(*match_values)
-                test_val = self.get_record_value(data_record)
-                if self.matcher_type == MatcherType.CLOSE_TO:
-                    # The one item is the (number, delta) tuple
-                    return match_equality(self.my_matcher(*q_match_values)) == test_val
-                return match_equality(self.my_matcher(q_match_values)) == test_val
-            cls_name = self.__class__.__name__
-            msg = f'Cannot use {cls_name} to check  a list of values'
-            raise NotImplementedError(msg)
 
-        if self.matcher_type == MatcherType.CLOSE_TO:
-            # Expect a tuple for Close To for Num, Delta...so unpack values
-            test_val = self.get_record_value(data_record)
-            return match_equality(self.my_matcher(*match_values)) == test_val
-        test_val = self.get_record_value(data_record)
-        return match_equality(self.my_matcher(match_values)) == test_val
+def _is_empty() -> list[HamcrestMatcher[Any]]:
+    """Return matchers for the empty string, list, dict and tuple."""
+    return [equal_to(''), equal_to([]), equal_to({}), equal_to(())]
+
+
+_EXISTS_MATCHERS: dict[MatcherType, Callable[[], HamcrestMatcher[Any]]] = {
+    MatcherType.NONE: none,
+    MatcherType.NOT_NONE: not_none,
+    MatcherType.NONE_OR_EMPTY: lambda: any_of(none(), *_is_empty()),
+    MatcherType.NOT_NONE_OR_EMPTY: lambda: all_of(not_none(), *(is_not(empty) for empty in _is_empty())),
+}
 
 
 class ExistsMatchers(Matcher):
@@ -336,137 +496,230 @@ class ExistsMatchers(Matcher):
     def __init__(self, match_col_key: Hashable, matcher_type: MatcherType) -> None:
         """Bind the matcher to a field and pick one of the existence checks."""
         super().__init__(match_col_key)
-        self.match_col_key = match_col_key
+        _reject_unsupported(matcher_type, _EXISTS_MATCHERS)
+        self.matcher_type = matcher_type
+        self.my_matcher: HamcrestMatcher[Any] = _EXISTS_MATCHERS[matcher_type]()
 
-        if matcher_type in (MatcherType.NONE, MatcherType.NONE_OR_EMPTY):
-            self.matcher_type = MatcherType(matcher_type)
-            self.my_matcher = none
-
-        elif matcher_type in (MatcherType.NOT_NONE, MatcherType.NOT_NONE_OR_EMPTY):
-            self.matcher_type = MatcherType(matcher_type)
-            self.my_matcher = not_none
-
-        else:
-            msg = f'Matcher for {matcher_type} not implemented'
-            raise NotImplementedError(msg)
+    def _repr_args(self) -> list[str]:
+        """Return the constructor arguments, as source text, for ``__repr__``."""
+        return [repr(self.match_col_key), str(self.matcher_type)]
 
     def is_match(self, data_record: DataRecord) -> bool:
-        """Return whether the field passes the existence check. Takes no match values."""
+        """Return whether the field passes the existence check."""
         if not self.validate_key_exists(data_record):
             return False
+        return match_equality(self.my_matcher) == data_record[self.match_col_key]
 
-        if self.matcher_type in (MatcherType.NONE, MatcherType.NOT_NONE):
-            return match_equality(self.my_matcher()) == data_record[self.match_col_key]
 
-        # Special case of chaining equal to with none
-        if self.matcher_type == MatcherType.NONE_OR_EMPTY:
-            return (
-                match_equality(any_of(self.my_matcher(), equal_to(''), equal_to([]), equal_to({}), equal_to(())))
-                == data_record[self.match_col_key]
-            )
-
-        if self.matcher_type == MatcherType.NOT_NONE_OR_EMPTY:
-            return (
-                match_equality(
-                    all_of(
-                        self.my_matcher(),
-                        is_not(equal_to('')),
-                        is_not(equal_to([])),
-                        is_not(equal_to({})),
-                        is_not(equal_to(())),
-                    )
-                )
-                == data_record[self.match_col_key]
-            )
-        msg = f'Matcher for {self.matcher_type} not implemented'
-        raise NotImplementedError(msg)
+_DICT_MATCHER_TYPES = {MatcherType.HAS_ENTRY, MatcherType.HAS_ENTRIES}
 
 
 class DictMatchers(Matcher):
     """Check a field that holds a dict, or a list of dicts, for entries."""
 
-    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType) -> None:
-        """Bind the matcher to a field and pick HAS_ENTRY or HAS_ENTRIES."""
-        super().__init__(match_col_key)
-        self.match_col_key = match_col_key
+    def __init__(self, match_col_key: Hashable, matcher_type: MatcherType, *match_values: object) -> None:
+        """Bind the matcher to a field, to HAS_ENTRY or HAS_ENTRIES, and to the entries.
 
-        if matcher_type == MatcherType.HAS_ENTRY:
-            self.matcher_type = MatcherType(matcher_type)
-            self.my_matcher = has_entry
-
-        elif matcher_type == MatcherType.HAS_ENTRIES:
-            self.matcher_type = MatcherType(matcher_type)
-            self.my_matcher = has_entries
-
-        else:
-            msg = f'Matcher for {matcher_type} not implemented'
-            raise NotImplementedError(msg)
-
-    def is_match(self, *match_values: Any, data_record: DataRecord) -> bool:  # noqa: ANN401, C901, PLR0911
-        """Return whether the field holds the entries.
-
-        ``data_record`` is keyword-only. At least one match value is required.
-        A field that is missing, None or empty never matches. ``match_values``
-        takes one of these forms:
+        ``match_values`` takes one of these forms:
 
         - A key and a value. HAS_ENTRIES also takes several key, value pairs,
-          all of which must be present. The field may be a dict, or a list of
-          dicts of which any one may match.
-        - One list of dicts, of which any one may match. The field may be a
-          dict or a list of dicts.
-        - One or more dicts, of which any one may match. The field must be a
-          dict.
+          all of which must be present in the same dict. A key or a value may
+          be a PyHamcrest matcher.
+        - One or more dicts, of which any one may match. A dict matches when
+          all its entries are present. With HAS_ENTRY each dict holds one entry.
+        - One list of dicts: the same as passing those dicts.
 
-        With HAS_ENTRY, more than two match values raise ValueError once the
-        field is found and not empty, and a dict matched against a dict field
-        must hold a single entry.
+        The field may be a dict, or a list of dicts of which any one may match.
+        A field that is missing, None or empty never matches.
+
+        Raises ValueError for no values, an odd number of key and value
+        arguments, an empty dict, or more than one entry with HAS_ENTRY.
+        Raises TypeError when dicts are mixed with other values, and for a
+        key that no dict can hold, such as a list.
         """
+        super().__init__(match_col_key)
+        _reject_unsupported(matcher_type, _DICT_MATCHER_TYPES)
+        self.matcher_type = matcher_type
+        self._as_pairs = False
+
+        if not match_values:
+            msg = 'DictMatchers needs at least one match value'
+            raise ValueError(msg)
+
+        first = match_values[0]
+        if isinstance(first, list):
+            if len(match_values) != 1:
+                msg = 'A list of dicts must be the only match value'
+                raise ValueError(msg)
+            self._entry_sets = self._from_dicts(tuple(first))
+        elif isinstance(first, Mapping):
+            self._entry_sets = self._from_dicts(match_values)
+        else:
+            self._as_pairs = True
+            self._entry_sets = (self._from_pairs(match_values),)
+        self.match_values = self._entry_sets
+
+        self.my_matcher: HamcrestMatcher[Any] = any_of(
+            # Only a dict has entries: a list also answers `0 in it` and `it[0]`
+            *(
+                all_of(instance_of(Mapping), *(self._entry_matcher(key, value) for key, value in entries))
+                for entries in self._entry_sets
+            )
+        )
+
+    @staticmethod
+    def _entry_matcher(key: object, value: object) -> HamcrestMatcher[Any]:
+        """Return a matcher for one entry. Raises TypeError for a key no dict can hold."""
+        if isinstance(key, HamcrestMatcher):
+            # Has to try the key matcher on every key of the dict
+            return has_entry(key, value)
+        if not isinstance(key, Hashable):
+            msg = f'A dict cannot hold the key {key!r}'
+            raise TypeError(msg)
+        # Looks the key up, as a dict does
+        return has_entries({key: value})
+
+    def _check_entry_count(self, count: int) -> None:
+        """Raise ValueError when HAS_ENTRY is given more than one entry."""
+        if self.matcher_type == MatcherType.HAS_ENTRY and count != 1:
+            msg = f'HAS_ENTRY takes one key and one value, not {count} entries. Use HAS_ENTRIES.'
+            raise ValueError(msg)
+
+    def _from_pairs(self, match_values: tuple[object, ...]) -> _Entries:
+        """Return the entries given as key, value, key, value, ..."""
+        if len(match_values) % _PAIR:
+            msg = f'Match values must come in key, value pairs; got {len(match_values)} values'
+            raise ValueError(msg)
+        self._check_entry_count(len(match_values) // _PAIR)
+        return tuple(zip(match_values[::2], match_values[1::2], strict=True))
+
+    def _from_dicts(self, dicts: tuple[object, ...]) -> tuple[_Entries, ...]:
+        """Return the entries of each dict."""
+        if not dicts:
+            msg = 'DictMatchers needs at least one dict to match'
+            raise ValueError(msg)
+        entry_sets: list[_Entries] = []
+        for a_dict in dicts:
+            if not isinstance(a_dict, Mapping):
+                msg = f'Expected a dict of entries to match, got {a_dict!r}'
+                raise TypeError(msg)
+            if not a_dict:
+                msg = 'An empty dict has no entries to match'
+                raise ValueError(msg)
+            self._check_entry_count(len(a_dict))
+            entry_sets.append(tuple(a_dict.items()))
+        return tuple(entry_sets)
+
+    def _identity(self) -> tuple[object, ...]:
+        """Return what two matchers of one class must share to be equal.
+
+        Entries are compared as dicts, so their order does not count. Entries
+        with a key given twice cannot be a dict and are compared in order.
+        """
+        return (self.matcher_type, self.match_col_key, [self._unordered(entries) for entries in self._entry_sets])
+
+    @staticmethod
+    def _unordered(entries: _Entries) -> object:
+        """Return the entries as a dict, or as they are when a dict cannot hold them."""
+        try:
+            as_dict = dict(entries)
+        except TypeError:
+            # A PyHamcrest matcher used as a key need not be hashable
+            return entries
+        return as_dict if len(as_dict) == len(entries) else entries
+
+    def _repr_args(self) -> list[str]:
+        """Return the constructor arguments, as source text, for ``__repr__``."""
+        if self._as_pairs:
+            # A dict could not show a key that was given twice
+            values = [repr(item) for entry in self._entry_sets[0] for item in entry]
+        else:
+            values = [repr(dict(entries)) for entries in self._entry_sets]
+        return [repr(self.match_col_key), str(self.matcher_type), *values]
+
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether the field holds the entries."""
         if not self.validate_key_exists(data_record):
             return False
 
-        if not data_record[self.match_col_key]:
-            # If record is None or empty, no match
+        field = data_record[self.match_col_key]
+        if not field:
+            # A field that is None or empty never matches
             return False
+        if isinstance(field, list):
+            return match_equality(has_item(self.my_matcher)) == field
+        return match_equality(self.my_matcher) == field
 
-        if self.matcher_type == MatcherType.HAS_ENTRY and len(match_values) > _HAS_ENTRY_VALUE_COUNT:
-            msg = 'HAS_ENTRY matcher only accepts two values'
+
+class _FilterGroup(DataFilter, ABC):
+    """Shared parts of the filters that combine several filters."""
+
+    def __init__(self, *filters: DataFilter) -> None:
+        """Combine ``filters``. Raises ValueError for none, TypeError for a non-filter."""
+        if not filters:
+            msg = f'{self.__class__.__name__} needs at least one filter'
             raise ValueError(msg)
+        for a_filter in filters:
+            _require_filter(a_filter)
+        self.filters = filters
 
-        if isinstance(match_values[0], list) and isinstance(data_record[self.match_col_key], list):
-            # Two lists...
-            check_list = []
-            for m_dict in match_values[0]:
-                # Unpack list of dictionaries to list of tuples to list of match_values
-                mv = [item for tup in m_dict.items() for item in tup]
-                check_list.append(match_equality(has_item(has_entries(*mv))) == list(data_record[self.match_col_key]))
-            return any(check_list)
+    def __repr__(self) -> str:
+        """Return the call that builds this filter."""
+        return f'{self.__class__.__name__}({", ".join(repr(a_filter) for a_filter in self.filters)})'
 
-        if isinstance(match_values[0], list) and isinstance(data_record[self.match_col_key], dict):
-            # A list of dicts against one dict
-            check_list = []
-            for m_dict in match_values[0]:
-                # Unpack list of dictionaries to list of tuples to list of match_values
-                mv = [item for tup in m_dict.items() for item in tup]
-                check_list.append(match_equality(self.my_matcher(*mv)) == data_record[self.match_col_key])
-            return any(check_list)
+    def __eq__(self, other: object) -> bool:
+        """Compare class and filters, in order."""
+        if isinstance(other, _FilterGroup) and other.__class__ is self.__class__:
+            return self.filters == other.filters
+        return NotImplemented
 
-        if isinstance(data_record[self.match_col_key], list):
-            # has_item will iterate a sequence ...
-            # One has_entry per key, value pair, all against the same dict. has_entry
-            # keeps a matcher given as the key working, which has_entries does not.
-            if len(match_values) % 2:
-                msg = 'A field that holds a list needs match values in key, value pairs'
-                raise TypeError(msg)
-            pairs = zip(match_values[::2], match_values[1::2], strict=True)
-            every_pair = all_of(*(has_entry(key, value) for key, value in pairs))
-            return match_equality(has_item(every_pair)) == list(data_record[self.match_col_key])
+    def __hash__(self) -> int:
+        """Hash on class and filters, in line with ``__eq__``."""
+        return hash((self.__class__, self.filters))
 
-        if isinstance(match_values[0], dict):
-            check_list = []
-            for m_dict in match_values:
-                # Unpack list of dictionaries to list of tuples to list of match_values
-                mv = [item for tup in m_dict.items() for item in tup]
-                check_list.append(match_equality(self.my_matcher(*mv)) == data_record[self.match_col_key])
-            return any(check_list)
 
-        return match_equality(self.my_matcher(*match_values)) == data_record[self.match_col_key]
+class AnyOf(_FilterGroup):
+    """Match a record that at least one of the filters matches."""
+
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether any filter matches ``data_record``."""
+        return any(a_filter.is_match(data_record) for a_filter in self.filters)
+
+
+class AllOf(_FilterGroup):
+    """Match a record that every one of the filters matches."""
+
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether every filter matches ``data_record``."""
+        return all(a_filter.is_match(data_record) for a_filter in self.filters)
+
+
+class Not(DataFilter):
+    """Match a record that the filter does not match.
+
+    A matcher other than ``AnythingMatcher`` never matches a record that lacks
+    its field, so ``Not`` of it does match such a record.
+    """
+
+    def __init__(self, data_filter: DataFilter) -> None:
+        """Negate ``data_filter``. Raises TypeError for a non-filter."""
+        _require_filter(data_filter)
+        self.data_filter = data_filter
+
+    def is_match(self, data_record: DataRecord) -> bool:
+        """Return whether the filter does not match ``data_record``."""
+        return not self.data_filter.is_match(data_record)
+
+    def __repr__(self) -> str:
+        """Return the call that builds this filter."""
+        return f'Not({self.data_filter!r})'
+
+    def __eq__(self, other: object) -> bool:
+        """Compare the negated filters."""
+        if isinstance(other, Not):
+            return self.data_filter == other.data_filter
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        """Hash on the negated filter, in line with ``__eq__``."""
+        return hash((Not, self.data_filter))

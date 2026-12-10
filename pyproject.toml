@@ -84,10 +84,10 @@ dev = [
 #   - ruff:     a `# noqa: <RULE>` comment on each existing violation. Find
 #               them with `git grep -n "noqa:"`. Fix the code and delete the
 #               comment; a comment that no longer suppresses anything fails
-#               the check (RUF100). The few that remain are by design:
-#               ARG002 and ANN401 where a matcher takes arbitrary or unused
-#               arguments, and the complexity of DictMatchers.is_match.
-#   - pyrefly:  pyrefly-baseline.json. Fix errors, then `make pyrefly-baseline`.
+#               the check (RUF100). The two that remain are by design:
+#               ARG002 where NothingMatcher and AnythingMatcher ignore the
+#               record.
+#   - pyrefly:  pyrefly-baseline.json, now empty. Keep it that way.
 #   - coverage: `fail_under` below. Raise it when coverage goes up.
 # Do not add a `# noqa`, a baseline entry or an `ignore` line to get new code
 # through. Run everything with `make check`; CI runs the same command.
@@ -151,4 +151,4 @@ branch = true
 show_missing = true
 # Ratchet: raise this when coverage goes up, never lower it.
 precision = 2
-fail_under = 99.2
+fail_under = 100
