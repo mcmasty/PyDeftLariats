@@ -1,5 +1,5 @@
 .PHONY: help install check lint format typecheck pyrefly-baseline test test-all coverage \
-        clean clean-build clean-pyc clean-test docs docs-build servedocs dist release
+        clean clean-build clean-pyc clean-test docs docs-build servedocs dist
 .DEFAULT_GOAL := help
 
 PYTHON_VERSIONS := 3.12 3.13 3.14 3.15
@@ -95,6 +95,3 @@ servedocs: docs ## compile the docs watching for changes
 dist: clean ## builds source and wheel package
 	uv build
 	ls -l dist
-
-release: dist ## package and upload a release
-	uv run twine upload --repository PyDeftLariats dist/*
