@@ -1039,6 +1039,13 @@ dev = [
     { name = "twine" },
     { name = "watchdog" },
 ]
+docs = [
+    { name = "alabaster" },
+    { name = "myst-parser" },
+    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
+    { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "sphinxcontrib-mermaid" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1058,6 +1065,12 @@ dev = [
     { name = "sphinxcontrib-mermaid", specifier = ">=2.1" },
     { name = "twine", specifier = ">=7.0" },
     { name = "watchdog", specifier = ">=7.1" },
+]
+docs = [
+    { name = "alabaster", specifier = ">=1.0.0" },
+    { name = "myst-parser", specifier = ">=5.2" },
+    { name = "sphinx", specifier = ">=9.0" },
+    { name = "sphinxcontrib-mermaid", specifier = ">=2.1" },
 ]
 
 [[package]]

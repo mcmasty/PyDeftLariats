@@ -68,12 +68,17 @@ dev = [
     "coverage==7.18.0",
     "bump-my-version>=1.8",
     "twine>=7.0",
-    # docs
+    # `make servedocs` rebuilds the docs when a file changes
+    "watchdog>=7.1",
+    { include-group = "docs" },
+]
+# What a documentation build needs. Read the Docs installs this group
+# (.readthedocs.yaml); `dev` includes it, so local builds use the same set.
+docs = [
     "Sphinx>=9.0",
     "alabaster>=1.0.0",
     "sphinxcontrib-mermaid>=2.1",
     "myst-parser>=5.2",
-    "watchdog>=7.1",
 ]
 
 # --------------------------------------------------------------------------
