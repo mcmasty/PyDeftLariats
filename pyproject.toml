@@ -1,5 +1,6 @@
 [build-system]
-requires = ["hatchling"]
+# 1.27 is the first hatchling with SPDX license expressions (PEP 639).
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,7 +8,8 @@ name = "PyDeftLariats"
 dynamic = ["version"]
 description = "Using PyHamcrest to build a collection of data filters."
 readme = "README.md"
-license = { text = "GNU General Public License v3" }
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     { name = "Tyler McMaster", email = "spamlover177-github@yahoo.com" }
 ]
@@ -15,7 +17,6 @@ keywords = ["hamcrest", "matchers", "data", "filters"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",

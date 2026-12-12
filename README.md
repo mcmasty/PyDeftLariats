@@ -16,7 +16,11 @@ filters.
 $ pip install PyDeftLariats
 ```
 
-Requires Python 3.12 or later. Free software: GNU General Public License v3.
+Requires Python 3.12 or later.
+
+Copyright (C) 2021 Tyler McMaster. Free software, licensed under the GNU
+General Public License, version 3 or (at your option) any later version
+(`GPL-3.0-or-later`); see [LICENSE](https://github.com/mcmasty/PyDeftLariats/blob/master/LICENSE). It comes with no warranty.
 
 ## 🧠 What PyDeftLariats Does
 
