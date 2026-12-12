@@ -82,3 +82,11 @@ The matchers were redesigned. This is a breaking change.
 * ``deftlariat.core`` defines ``__all__``, so ``from deftlariat import *`` no
   longer exports ``logging``, ``Enum`` or the PyHamcrest functions.
 * Removed ``pull_val``.
+
+Unreleased
+----------
+* License metadata now says ``GPL-3.0-or-later`` (an SPDX expression), which
+  is what the notice shipped with every release has always granted. The old
+  classifier said version 3 only. The licence itself has not changed.
+* ``LICENSE`` holds the full text of the GNU General Public License, version
+  3. It used to hold only the short notice, which is now in the README.
