@@ -63,7 +63,7 @@ include = [
 dev = [
     # Quality tools are pinned exactly: an upgrade can move the ratchet
     # baseline, so it must be a deliberate change.
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "pyrefly==1.5.3",
     "coverage==7.18.0",
     "bump-my-version>=1.8",
