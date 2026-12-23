@@ -74,11 +74,13 @@ dev = [
 ]
 # What a documentation build needs. Read the Docs installs this group
 # (.readthedocs.yaml); `dev` includes it, so local builds use the same set.
+# Python 3.13+ only: the last Sphinx for 3.12 caps docutils below 0.23, which
+# has known vulnerabilities. On 3.12 this group installs nothing.
 docs = [
-    "Sphinx>=9.0",
-    "alabaster>=1.0.0",
-    "sphinxcontrib-mermaid>=2.1",
-    "myst-parser>=5.2",
+    "Sphinx>=9.0; python_version >= '3.13'",
+    "alabaster>=1.0.0; python_version >= '3.13'",
+    "sphinxcontrib-mermaid>=2.1; python_version >= '3.13'",
+    "myst-parser>=5.2; python_version >= '3.13'",
 ]
 
 # --------------------------------------------------------------------------
