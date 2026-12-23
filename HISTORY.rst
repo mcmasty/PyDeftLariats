@@ -92,3 +92,7 @@ The matchers were redesigned. This is a breaking change.
   3. It used to hold only the short notice, which is now in the README.
 * Added ``.readthedocs.yaml``, which Read the Docs needs to build the
   documentation, and a ``docs`` dependency group for it.
+
+Unreleased
+----------
+* Python 3.14 is now the oldest supported version; tested through 3.15.

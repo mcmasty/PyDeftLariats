@@ -16,7 +16,7 @@ filters.
 $ pip install PyDeftLariats
 ```
 
-Requires Python 3.12 or later.
+Requires Python 3.14 or later.
 
 Copyright (C) 2021 Tyler McMaster. Free software, licensed under the GNU
 General Public License, version 3 or (at your option) any later version
