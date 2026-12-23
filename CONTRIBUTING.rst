@@ -104,7 +104,7 @@ Before you submit a pull request, check that it meets these guidelines:
 2. If the pull request adds functionality, the docs should be updated. Put
    your new functionality into a function with a docstring, and add the
    feature to the list in README.md.
-3. The pull request should work for Python 3.12 to 3.15. The GitHub Actions
+3. The pull request should work for Python 3.14 and 3.15. The GitHub Actions
    run on the pull request tests every supported version.
 
 Tips

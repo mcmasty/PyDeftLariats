@@ -24,7 +24,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Hashable, Mapping, Sequence, Sized
 from enum import Enum
-from typing import Any, SupportsFloat
+from typing import TYPE_CHECKING, Any, SupportsFloat
 
 from hamcrest import (
     all_of,
@@ -49,8 +49,10 @@ from hamcrest import (
     starts_with,
 )
 from hamcrest.core.base_matcher import BaseMatcher
-from hamcrest.core.description import Description
 from hamcrest.core.matcher import Matcher as HamcrestMatcher
+
+if TYPE_CHECKING:
+    from hamcrest.core.description import Description
 
 __all__ = [
     'AllOf',

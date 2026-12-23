@@ -2,7 +2,7 @@
         clean clean-build clean-pyc clean-test docs docs-build servedocs dist
 .DEFAULT_GOAL := help
 
-PYTHON_VERSIONS := 3.12 3.13 3.14 3.15
+PYTHON_VERSIONS := 3.14 3.15
 
 define BROWSER_PYSCRIPT
 import os, webbrowser, sys
