@@ -93,6 +93,8 @@ The matchers were redesigned. This is a breaking change.
 * Added ``.readthedocs.yaml``, which Read the Docs needs to build the
   documentation, and a ``docs`` dependency group for it.
 
-Unreleased
-----------
+4.0.0 (2026-12-22)
+------------------
+This is a breaking change for Python 3.12 and 3.13, which stay on 3.0.1.
+
 * Python 3.14 is now the oldest supported version; tested through 3.15.
